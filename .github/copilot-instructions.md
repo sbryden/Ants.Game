@@ -108,103 +108,18 @@ export const CATEGORY_CONFIG = {
 - ✅ `MOVEMENT_CONFIG.DEFAULT_SPEED` instead of `50`
 - ✅ `RENDER_CONFIG.ANT_BODY_RADIUS` instead of `3`
 
-### Simulation Entities
+## Documentation & Workflow
 
-<!-- Describe how to structure entities like ants, pheromones, etc. -->
+For complete up-to-date architectural invariants, verification commands (`npm run check`, `npm test`, `npm run sim:bench`), directory-scoped rules (`src/sim/AGENTS.md`, `src/render/AGENTS.md`, `src/scenes/AGENTS.md`), and the PR review rubric (`.agents/review-rubric.md`), see the root **[AGENTS.md](../AGENTS.md)**.
 
-### Update Systems
+### Roadmap & Docs Hygiene
+- Keep `ROADMAP.md` accurate by marking completed phases as `COMPLETE` (do not silently strip historical phase context).
+- Keep `docs/ARCHITECTURE.md` and `docs/BEHAVIOR.md` aligned when core systems change.
+- Track feature work and bugs in GitHub Issues rather than checked-in markdown files.
 
-<!-- Describe the pattern for creating new update systems -->
+## Verification & Performance
 
-### Rendering
+- Run `npm run check` (`type-check`, Biome `lint` + `src/sim/` import boundary check, Vitest `test`, and `vite build`) before opening a PR.
+- Run `npm run sim:bench` when changing simulation logic, pheromones, or `src/config.ts` to verify colony survival and 500-ant tick timing (target `< 16.67ms/tick` for 60 FPS).
+- Avoid per-frame allocations in hot loops and always pair new renderers with `destroy()` cleanup in scene `shutdown()`.
 
-<!-- Describe how to add new rendering logic -->
-
-## Things to Avoid
-
-- ❌ Importing Phaser in `/src/sim/` files
-- ❌ Subclassing `Phaser.GameObjects.*` for game entities
-- ❌ Storing game logic in rendering code
-- ❌ Creating allocations inside hot loops (per-frame operations)
-- ❌ Using sprite assets when procedural graphics will do
-- ❌ Premature optimization without profiling
-
-## Documentation Philosophy
-
-### README Maintenance
-
-**Keep README.md current** — Update when:
-- Significant technologies are added, removed, or changed (e.g., new libraries, version upgrades)
-- Major features are implemented, removed, or substantially changed
-- Project status/phase changes (MVP → Beta → Release)
-
-**README should be high-level** — Avoid technical implementation details:
-- ✅ "Grid-based pheromone system with decay"
-- ❌ "Pheromone grid uses flat Float32Array with bilinear interpolation"
-
-**Handle completed features appropriately**:
-- When a feature is completed, incorporate its mechanics into the relevant documentation sections
-- Remove completed items from roadmaps — keep roadmaps future-looking only
-- Don't mark roadmap items as "done" or "completed"; simply remove them and update to show future state
-- If work is purely technical (refactoring, infrastructure), update roadmap without adding documentation
-
-### Code Documentation
-
-**Prefer self-documenting code**:
-- Use clear, descriptive names for functions, variables, and types
-- Keep functions small and focused on a single responsibility
-- Write code that reads like prose when possible
-
-**Light comments where needed**:
-- Explain "why" decisions were made, not "what" the code does
-- Document non-obvious algorithms or performance considerations
-- Add TODOs for future expansion points
-- Clarify intent when code constraints require unclear solutions
-
-**Do NOT create documentation files** unless specifically requested:
-- No separate API documentation
-- No architecture diagrams (unless asked)
-- No change logs or verbose documentation
-
-### Planning Files
-
-**Use `.github/` folder for planning**:
-- Create plan files (`.prompt.md`) to track work
-- Iterate on plans before implementation
-- Keep plans focused and actionable
-- Archive or remove plans once executed
-
-### Maintaining This Document
-
-**Review for organization when adding content**:
-- Check for duplicate sections or overlapping guidance
-- Ensure new sections fit logically with existing structure
-- Consolidate similar topics to avoid redundancy
-- Keep the document scannable and well-organized
-
-## Testing Strategy
-
-<!-- Add testing guidelines as they're established -->
-
-## Performance Considerations
-
-- Target: Support 500+ ants at 60fps
-- Use object pooling for frequently created/destroyed objects
-- Batch rendering operations when possible
-- Profile before optimizing
-
-## Future Expansion Points
-
-<!-- Mark areas designed for future enhancement -->
-
-- Pheromone system (grid-based diffusion)
-- Complex ant behaviors (foraging, combat, building)
-- Multiple colony support
-- Food sources and resource gathering
-- Terrain types and navigation
-
-## TODOs and Open Questions
-
-<!-- Track architectural decisions that need to be made -->
-
--

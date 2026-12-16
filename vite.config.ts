@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import { resolve } from 'path';
 
 export default defineConfig({
-  base: '/Ants.Game/',
+  base: process.env.VITE_BASE ?? '/Ants.Game/',
   resolve: {
     alias: {
       '@': resolve(__dirname, './src'),
@@ -10,7 +10,7 @@ export default defineConfig({
   },
   server: {
     port: 3000,
-    open: true,
+    open: false,
   },
   build: {
     rollupOptions: {

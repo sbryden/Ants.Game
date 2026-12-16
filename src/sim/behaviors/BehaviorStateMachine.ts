@@ -1,5 +1,6 @@
 import { Ant } from '../Ant';
 import { AntState } from '../AntState';
+import { fallbackRandom, RandomFn } from '../prng';
 import { BEHAVIOR_CONFIG, ENERGY_CONFIG } from '../../config';
 
 /**
@@ -54,7 +55,8 @@ export const DEFAULT_TRANSITION_CONFIG: StateTransitionConfig = {
 export function evaluateStateTransition(
   ant: Ant,
   deltaTime: number,
-  config: StateTransitionConfig = DEFAULT_TRANSITION_CONFIG
+  config: StateTransitionConfig = DEFAULT_TRANSITION_CONFIG,
+  rng: RandomFn = fallbackRandom
 ): AntState {
   const currentState = ant.state;
   const timeInState = ant.timeInCurrentState;
@@ -62,7 +64,7 @@ export function evaluateStateTransition(
   switch (currentState) {
     case AntState.IDLE:
       // Occasionally start wandering
-      if (Math.random() < config.idleToWanderingChance * deltaTime) {
+      if (rng() < config.idleToWanderingChance * deltaTime) {
         return AntState.WANDERING;
       }
       break;
@@ -71,7 +73,7 @@ export function evaluateStateTransition(
       // Hungry wanderers bias toward returning home
       if (ant.energy < ENERGY_CONFIG.THRESHOLDS.HUNGER) {
         const hungerChance = ENERGY_CONFIG.HUNGER_RETURN_CHANCE * deltaTime;
-        if (Math.random() < hungerChance) {
+        if (rng() < hungerChance) {
           return AntState.RETURNING;
         }
       }
@@ -79,11 +81,11 @@ export function evaluateStateTransition(
       // Only consider transitions after minimum duration
       if (timeInState >= config.wanderingMinDuration) {
         // Check foraging transition (evaluate first, return early if triggered)
-        if (Math.random() < config.wanderingToForagingChance * deltaTime) {
+        if (rng() < config.wanderingToForagingChance * deltaTime) {
           return AntState.FORAGING;
         }
         // Check returning transition (only if foraging didn't trigger)
-        if (Math.random() < config.wanderingToReturningChance * deltaTime) {
+        if (rng() < config.wanderingToReturningChance * deltaTime) {
           return AntState.RETURNING;
         }
       }
@@ -93,7 +95,7 @@ export function evaluateStateTransition(
       // Starving foragers give up earlier
       if (ant.energy < ENERGY_CONFIG.THRESHOLDS.HUNGER) {
         const hungerChance = ENERGY_CONFIG.HUNGER_RETURN_CHANCE * 2 * deltaTime;
-        if (Math.random() < hungerChance) {
+        if (rng() < hungerChance) {
           return AntState.RETURNING;
         }
       }
@@ -101,7 +103,7 @@ export function evaluateStateTransition(
       // Only consider transitions after minimum duration
       if (timeInState >= config.foragingMinDuration) {
         // Give up and return home
-        if (Math.random() < config.foragingToReturningChance * deltaTime) {
+        if (rng() < config.foragingToReturningChance * deltaTime) {
           return AntState.RETURNING;
         }
       }

@@ -23,8 +23,6 @@ export class MenuScene extends Phaser.Scene {
   private colonyRenderer!: ColonyRenderer;
 
   // UI elements
-  private titleText!: Phaser.GameObjects.Text;
-  private taglineText!: Phaser.GameObjects.Text;
   private startButton!: Phaser.GameObjects.Container;
   private configButton!: Phaser.GameObjects.Text;
 
@@ -77,8 +75,8 @@ export class MenuScene extends Phaser.Scene {
     const worldWidth = this.scale.width;
     const worldHeight = this.scale.height;
 
-    // Create world and simulation
-    this.world = new World(worldWidth, worldHeight);
+    // Create world and simulation with fresh live seed
+    this.world = new World(worldWidth, worldHeight, Date.now() >>> 0);
     this.simulationSystem = new SimulationSystem(this.world);
 
     // Create colony at center
@@ -109,7 +107,7 @@ export class MenuScene extends Phaser.Scene {
     const theme = THEME_CONFIG[this.selectedTheme];
 
     // Title
-    this.titleText = this.add
+    this.add
       .text(centerX, MENU_CONFIG.TITLE.Y_POSITION, MENU_CONFIG.TITLE.TEXT, {
         fontSize: MENU_CONFIG.TITLE.FONT_SIZE,
         color: theme.uiColors.title,
@@ -119,7 +117,7 @@ export class MenuScene extends Phaser.Scene {
       .setDepth(MENU_CONFIG.DEPTHS.UI_BASE);
 
     // Tagline
-    this.taglineText = this.add
+    this.add
       .text(centerX, MENU_CONFIG.TAGLINE.Y_POSITION, MENU_CONFIG.TAGLINE.TEXT, {
         fontSize: MENU_CONFIG.TAGLINE.FONT_SIZE,
         color: theme.uiColors.text,

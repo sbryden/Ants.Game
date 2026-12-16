@@ -10,13 +10,11 @@ import { Theme } from '../types/Theme';
  * Food = red gradient, Nest = blue gradient, Danger = yellow gradient
  */
 export class PheromoneRenderer {
-  private scene: Phaser.Scene;
   private graphics: Phaser.GameObjects.Graphics;
   private visible: boolean;
   private theme: Theme;
 
   constructor(scene: Phaser.Scene, theme?: Theme) {
-    this.scene = scene;
     this.graphics = scene.add.graphics();
     this.graphics.setDepth(RENDER_CONFIG.PHEROMONE_DEPTH);
     this.visible = false;
@@ -68,7 +66,7 @@ export class PheromoneRenderer {
     for (let y = 0; y < gridHeight; y++) {
       for (let x = 0; x < gridWidth; x++) {
         const index = y * gridWidth + x;
-        const strength = data[index];
+        const strength = data[index] ?? 0;
 
         if (strength > PHEROMONE_CONFIG.RENDER_THRESHOLD) {
           // Normalize strength to 0-1 range using configured max strength

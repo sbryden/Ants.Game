@@ -24,10 +24,10 @@ export class TraitEvolutionSystem {
   /**
    * Update trait evolution
    * Called periodically (not every frame for performance)
-   * 
-   * @param deltaTime - Time elapsed since last tick in seconds
+   *
+   * @param _deltaTime - Time elapsed since last tick in seconds (evolution rates are applied per interval)
    */
-  public update(deltaTime: number): void {
+  public update(_deltaTime: number): void {
     // Only update every N frames (performance optimization)
     this.frameCounter++;
     if (this.frameCounter < TRAIT_CONFIG.EVOLUTION_UPDATE_INTERVAL) {
@@ -37,17 +37,16 @@ export class TraitEvolutionSystem {
 
     const ants = this.world.getAllAnts();
     for (const ant of ants) {
-      this.updateAntTraits(ant, deltaTime);
+      this.updateAntTraits(ant);
     }
   }
 
   /**
    * Update traits for a single ant based on recent behavior
-   * 
+   *
    * @param ant - Ant to update
-   * @param deltaTime - Time elapsed
    */
-  private updateAntTraits(ant: Ant, deltaTime: number): void {
+  private updateAntTraits(ant: Ant): void {
     const state = ant.state;
     const traits = ant.traits;
 
@@ -74,7 +73,7 @@ export class TraitEvolutionSystem {
         
         // If following pheromones, increase sensitivity
         // This is a simplified check - we assume foraging ants are often following trails
-        if (Math.random() < 0.3) {
+        if (this.world.rng() < 0.3) {
           increasePheromoneDetection(traits, TRAIT_CONFIG.TRAIT_INCREASE_RATE * 0.5);
         }
         break;

@@ -1,4 +1,5 @@
 import { AntState } from './AntState';
+import { fallbackRandom, RandomFn } from './prng';
 import { AntTraits, initializeTraits } from './traits/AntTraits';
 
 /**
@@ -42,7 +43,14 @@ export class Ant {
   // TODO: Add pheromone detection data structure
   // TODO: Add task/goal reference
 
-  constructor(id: number, x: number, y: number, colonyId: number, perceptionRange: number = 100) {
+  constructor(
+    id: number,
+    x: number,
+    y: number,
+    colonyId: number,
+    perceptionRange: number = 100,
+    rng: RandomFn = fallbackRandom
+  ) {
     this.id = id;
     this.x = x;
     this.y = y;
@@ -57,6 +65,6 @@ export class Ant {
     this.perceptionRange = perceptionRange;
     this.energy = 100;
     this.lastEnergyConsumption = 0;
-    this.traits = initializeTraits();
+    this.traits = initializeTraits(0.1, rng);
   }
 }

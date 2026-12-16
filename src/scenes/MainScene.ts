@@ -29,7 +29,6 @@ export class MainScene extends Phaser.Scene {
   private debugText!: Phaser.GameObjects.Text;
   private metricsText!: Phaser.GameObjects.Text;
   private pheromoneOverlayText!: Phaser.GameObjects.Text;
-  private legendText!: Phaser.GameObjects.Text;
   private currentTheme!: Theme;
   private traitOverlayEnabled: boolean = false;
 
@@ -47,10 +46,10 @@ export class MainScene extends Phaser.Scene {
     // Set up camera and background with theme color
     this.cameras.main.setBackgroundColor(this.currentTheme.backgroundColor);
 
-    // Initialize simulation with configured ant count
+    // Initialize simulation with configured ant count and fresh live seed
     const worldWidth = this.scale.width;
     const worldHeight = this.scale.height;
-    this.world = new World(worldWidth, worldHeight);
+    this.world = new World(worldWidth, worldHeight, Date.now() >>> 0);
     this.simulationSystem = new SimulationSystem(this.world);
     this.simulationSystem.initializeWorld(antCount);
 
@@ -83,7 +82,7 @@ export class MainScene extends Phaser.Scene {
 
     // State color legend (dynamic based on theme)
     const legendText = this.generateLegendText();
-    this.legendText = this.add
+    this.add
       .text(SCENE_CONFIG.LEGEND.X, SCENE_CONFIG.LEGEND.Y, legendText, {
         fontSize: SCENE_CONFIG.LEGEND.FONT_SIZE,
         color: this.currentTheme.uiColors.textDim,
@@ -370,5 +369,6 @@ export class MainScene extends Phaser.Scene {
     this.colonyRenderer.destroy();
     this.obstacleRenderer.destroy();
     this.pheromoneRenderer.destroy();
+    this.foodSourceRenderer.destroy();
   }
 }

@@ -291,6 +291,7 @@ Tuning these values significantly affects emergent behavior!
 
 ### Keyboard Controls
 - **P** — Toggle pheromone overlay
+- **Y** — Toggle trait specialization visualization
 - **T** — Deposit test pheromones (debug)
 - **R** — Return to menu
 - **ESC** — Open/close configuration
@@ -301,13 +302,17 @@ Tuning these values significantly affects emergent behavior!
 - Health status (healthy/struggling/critical/dead)
 - Food balance (gathering vs consumption)
 
+## Trait-Based Specialization (Implemented)
+
+All ants start as generalists with slight initial variance in numeric traits (`taskAffinity`, `movementSpeed`, `carryCapacity`, `energyEfficiency`, `pheromoneSensitivity`, `wanderingRadius`). As ants perform tasks, `TraitEvolutionSystem` increases active traits and decays unused ones toward baseline (`1.0`). Role labels (`Generalist`, `Food Gatherer`, `Nursery Worker`, `Builder`) are derived purely for visualization/debugging and never stored as discrete castes.
+
 ## Future Behavior Extensions
 
 Planned additions to the behavior system:
 
-- **Trait-based specialization** — Ants become better at repeated tasks
-- **Reproductive behavior** — Queen spawning, brood care
+- **Underground colony & digging** — Tunnel carving, chamber rooms, dual-layer world (Phase 7)
+- **Reproductive behavior** — Queen spawning, brood care (Phase 8)
 - **Combat mechanics** — Territory defense, rival colonies
-- **Building behavior** — Nest expansion, tunnel digging
+- **Building behavior** — Nest expansion and structural maintenance
 - **Communication** — Direct ant-to-ant interactions
 - **Threat response** — Coordinated defense against predators
