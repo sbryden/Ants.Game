@@ -1,4 +1,5 @@
 import { Ant } from './Ant';
+import { fallbackRandom, RandomFn } from './prng';
 import { COLONY_CONFIG, PERCEPTION_CONFIG } from '../config';
 
 /**
@@ -38,8 +39,8 @@ export class Colony {
   /**
    * Spawn a new ant at the colony location
    */
-  public spawnAnt(antId: number): Ant {
-    const ant = new Ant(antId, this.x, this.y, this.id, PERCEPTION_CONFIG.PERCEPTION_RANGE);
+  public spawnAnt(antId: number, rng: RandomFn = fallbackRandom): Ant {
+    const ant = new Ant(antId, this.x, this.y, this.id, PERCEPTION_CONFIG.PERCEPTION_RANGE, rng);
     this.ants.push(ant);
     return ant;
   }

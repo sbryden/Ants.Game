@@ -91,5 +91,5 @@ export function getClosestFoodSource(
   if (nearby.length === 0) return null;
 
   // Currently only one food source, so return it
-  return nearby[0];
+  return nearby[0] ?? null;
 }

@@ -2,19 +2,31 @@
   "name": "ants-game",
   "version": "0.1.0",
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "type-check": "tsc --noEmit",
-    "test": "echo \"No tests yet\" && exit 0"
+    "lint": "biome lint",
+    "format": "biome format --write",
+    "format:check": "biome format",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "sim:bench": "tsx scripts/sim-bench.ts",
+    "check": "npm run type-check && npm run lint && npm test && npm run build"
   },
   "dependencies": {
     "phaser": "^3.80.1"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
     "@types/node": "^20.10.6",
+    "tsx": "^4.23.16",
     "typescript": "^5.3.3",
-    "vite": "^5.0.11"
+    "vite": "^5.0.11",
+    "vitest": "^3.2.7"
   }
 }

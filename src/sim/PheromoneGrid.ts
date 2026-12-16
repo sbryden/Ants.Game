@@ -7,8 +7,6 @@ import { PHEROMONE_CONFIG } from '../config';
  * Engine-agnostic - no Phaser imports
  */
 export class PheromoneGrid {
-  private width: number;
-  private height: number;
   private cellSize: number;
   private gridWidth: number;
   private gridHeight: number;
@@ -26,8 +24,6 @@ export class PheromoneGrid {
    * @param cellSize Size of each grid cell in pixels (1 = highest resolution)
    */
   constructor(worldWidth: number, worldHeight: number, cellSize: number) {
-    this.width = worldWidth;
-    this.height = worldHeight;
     this.cellSize = cellSize;
     
     // Calculate grid dimensions (round up to cover entire world)
@@ -67,7 +63,8 @@ export class PheromoneGrid {
     const index = gridY * this.gridWidth + gridX;
     
     // Add strength to existing value (accumulate), capped at max strength
-    grid[index] = Math.min(grid[index] + strength, PHEROMONE_CONFIG.MAX_STRENGTH);
+    const existing = grid[index] ?? 0;
+    grid[index] = Math.min(existing + strength, PHEROMONE_CONFIG.MAX_STRENGTH);
   }
 
   /**
@@ -91,7 +88,7 @@ export class PheromoneGrid {
     if (!grid) return 0;
 
     const index = gridY * this.gridWidth + gridX;
-    return grid[index];
+    return grid[index] ?? 0;
   }
 
   /**
@@ -109,12 +106,10 @@ export class PheromoneGrid {
 
     // Apply decay to all cells
     for (let i = 0; i < grid.length; i++) {
-      grid[i] *= decayMultiplier;
+      const decayed = (grid[i] ?? 0) * decayMultiplier;
       
       // Clamp very small values to zero to avoid floating point issues
-      if (grid[i] < PHEROMONE_CONFIG.MIN_STRENGTH) {
-        grid[i] = 0;
-      }
+      grid[i] = decayed < PHEROMONE_CONFIG.MIN_STRENGTH ? 0 : decayed;
     }
   }
 
@@ -165,7 +160,7 @@ export class PheromoneGrid {
     for (let y = 0; y < this.gridHeight; y++) {
       for (let x = 0; x < this.gridWidth; x++) {
         const index = y * this.gridWidth + x;
-        const currentValue = grid[index];
+        const currentValue = grid[index] ?? 0;
 
         // Accumulate values from this cell and neighbors
         let sum = currentValue;
@@ -173,25 +168,25 @@ export class PheromoneGrid {
 
         // North neighbor
         if (y > 0) {
-          sum += grid[(y - 1) * this.gridWidth + x];
+          sum += grid[(y - 1) * this.gridWidth + x] ?? 0;
           count++;
         }
 
         // South neighbor
         if (y < this.gridHeight - 1) {
-          sum += grid[(y + 1) * this.gridWidth + x];
+          sum += grid[(y + 1) * this.gridWidth + x] ?? 0;
           count++;
         }
 
         // West neighbor
         if (x > 0) {
-          sum += grid[y * this.gridWidth + (x - 1)];
+          sum += grid[y * this.gridWidth + (x - 1)] ?? 0;
           count++;
         }
 
         // East neighbor
         if (x < this.gridWidth - 1) {
-          sum += grid[y * this.gridWidth + (x + 1)];
+          sum += grid[y * this.gridWidth + (x + 1)] ?? 0;
           count++;
         }
 
@@ -200,12 +195,10 @@ export class PheromoneGrid {
 
         // Blend between current value and average based on diffusion rate
         // diffusionRate = 0 means no change, diffusionRate = 1 means full averaging
-        this.diffusionBuffer[index] = currentValue * (1 - diffusionRate) + average * diffusionRate;
+        const blended = currentValue * (1 - diffusionRate) + average * diffusionRate;
 
         // Clamp small values to zero
-        if (this.diffusionBuffer[index] < PHEROMONE_CONFIG.MIN_STRENGTH) {
-          this.diffusionBuffer[index] = 0;
-        }
+        this.diffusionBuffer[index] = blended < PHEROMONE_CONFIG.MIN_STRENGTH ? 0 : blended;
       }
     }
 

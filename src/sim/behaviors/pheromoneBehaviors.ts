@@ -1,6 +1,7 @@
 import { Ant } from '../Ant';
 import { PheromoneGrid } from '../PheromoneGrid';
 import { PheromoneType } from '../PheromoneType';
+import { fallbackRandom, RandomFn } from '../prng';
 
 /**
  * Pheromone behavior configuration
@@ -124,17 +125,18 @@ export function calculateGradientDirection(
 
   // Find the direction with highest pheromone concentration
   let maxIndex = 0;
-  let maxStrength = samples.samples[0];
+  let maxStrength = samples.samples[0] ?? 0;
 
   for (let i = 1; i < samples.samples.length; i++) {
-    if (samples.samples[i] > maxStrength) {
-      maxStrength = samples.samples[i];
+    const sample = samples.samples[i] ?? 0;
+    if (sample > maxStrength) {
+      maxStrength = sample;
       maxIndex = i;
     }
   }
 
   // Return the angle of the strongest direction
-  return SAMPLE_DIRECTIONS[maxIndex];
+  return SAMPLE_DIRECTIONS[maxIndex] ?? null;
 }
 
 /**
@@ -151,15 +153,16 @@ export function followPheromone(
   ant: Ant,
   gradientDirection: number | null,
   baseSpeed: number,
-  config: PheromoneBehaviorConfig
+  config: PheromoneBehaviorConfig,
+  rng: RandomFn = fallbackRandom
 ): void {
   // If no gradient detected or randomness wins, pick random direction
   if (
     gradientDirection === null ||
-    Math.random() < config.explorationRandomness
+    rng() < config.explorationRandomness
   ) {
     // Random wandering (exploration)
-    const randomAngle = Math.random() * Math.PI * 2;
+    const randomAngle = rng() * Math.PI * 2;
     const randomVx = Math.cos(randomAngle) * baseSpeed;
     const randomVy = Math.sin(randomAngle) * baseSpeed;
 
@@ -178,7 +181,7 @@ export function followPheromone(
   const blendFactor = config.followStrength;
 
   // Small random component added to movement for natural behavior
-  const jitterAngle = (Math.random() - 0.5) * Math.PI * 0.2; // ±18°
+  const jitterAngle = (rng() - 0.5) * Math.PI * 0.2; // ±18°
   const jitterVx = Math.cos(jitterAngle) * baseSpeed * (1 - blendFactor) * 0.3;
   const jitterVy = Math.sin(jitterAngle) * baseSpeed * (1 - blendFactor) * 0.3;
 
@@ -201,13 +204,15 @@ export function followPheromone(
  * @param type - Which pheromone type to follow (usually FOOD when foraging)
  * @param baseSpeed - Base movement speed
  * @param config - Pheromone behavior configuration
+ * @param rng - Deterministic PRNG function
  */
 export function updateForagingWithPheromones(
   ant: Ant,
   grid: PheromoneGrid,
   type: PheromoneType,
   baseSpeed: number,
-  config: PheromoneBehaviorConfig
+  config: PheromoneBehaviorConfig,
+  rng: RandomFn = fallbackRandom
 ): void {
   // Sample pheromone in all directions
   const gradient = samplePheromoneGradient(ant, grid, type, config.sampleDistance);
@@ -216,5 +221,5 @@ export function updateForagingWithPheromones(
   const gradientDirection = calculateGradientDirection(gradient, 0.01);
 
   // Apply pheromone influence (with randomness for exploration)
-  followPheromone(ant, gradientDirection, baseSpeed, config);
+  followPheromone(ant, gradientDirection, baseSpeed, config, rng);
 }

@@ -107,7 +107,8 @@ export class SimulationSystem {
           ant,
           gradientDirection,
           movementConfig.speed,
-          this.pheromoneBehaviorConfig
+          this.pheromoneBehaviorConfig,
+          this.world.rng
         );
         return true;
       }
@@ -164,7 +165,8 @@ export class SimulationSystem {
 
     // Food respawn: Remove depleted food sources and spawn replacements
     for (let i = this.world.foodSources.length - 1; i >= 0; i--) {
-      if (this.world.foodSources[i].isDepleted()) {
+      const foodSource = this.world.foodSources[i];
+      if (foodSource?.isDepleted()) {
         this.world.foodSources.splice(i, 1);
         this.world.spawnFoodSource();
       }
@@ -202,7 +204,7 @@ export class SimulationSystem {
     }
 
     // Evaluate state transitions (FSM)
-    const newState = evaluateStateTransition(ant, deltaTime, this.transitionConfig);
+    const newState = evaluateStateTransition(ant, deltaTime, this.transitionConfig, this.world.rng);
     if (newState !== ant.state) {
       changeState(ant, newState);
     }
@@ -218,7 +220,7 @@ export class SimulationSystem {
         this.handleEating(ant, colony, deltaTime);
         break;
 
-      case AntState.WANDERING:
+      case AntState.WANDERING: {
         // Sample pheromones to guide wandering
         // Wanderers explore for food, so they follow food pheromones when detected
         const perception = perceiveEnvironment(
@@ -246,31 +248,32 @@ export class SimulationSystem {
               ant,
               gradientDirection,
               movementConfig.speed,
-              antPheromoneConfig
+              antPheromoneConfig,
+              this.world.rng
             );
           } else {
             // No clear gradient direction, continue random wandering
             if (ant.timeSinceDirectionChange >= movementConfig.changeDirectionInterval) {
-              applyRandomWander(ant, movementConfig);
+              applyRandomWander(ant, movementConfig, this.world.rng);
               ant.timeSinceDirectionChange = 0;
             }
           }
         } else {
           // No food pheromone detected, random wander and explore
           if (ant.timeSinceDirectionChange >= movementConfig.changeDirectionInterval) {
-            applyRandomWander(ant, movementConfig);
+            applyRandomWander(ant, movementConfig, this.world.rng);
             ant.timeSinceDirectionChange = 0;
           }
         }
         break;
+      }
 
-      case AntState.FORAGING:
+      case AntState.FORAGING: {
         // Detect nearby food sources
         const foodSources = detectFoodSources(ant, this.world, PERCEPTION_CONFIG.PERCEPTION_RANGE);
+        const food = foodSources[0];
         
-        if (foodSources.length > 0) {
-          const food = foodSources[0];
-          
+        if (food) {
           if (isAtFoodSource(ant, food)) {
             // Harvest food from source (automatic while nearby)
             harvestFood(ant, food, FOOD_CONFIG.HARVEST_RATE * deltaTime);
@@ -294,6 +297,7 @@ export class SimulationSystem {
           }
         }
         break;
+      }
 
       case AntState.RETURNING:
         // Check if ant has reached home
@@ -537,7 +541,7 @@ export class SimulationSystem {
     for (let i = 0; i < count; i++) {
       const ant = this.world.spawnAnt(colony);
       // Start with random velocity
-      applyRandomWander(ant, this.movementConfig);
+      applyRandomWander(ant, this.movementConfig, this.world.rng);
     }
 
     // Spawn initial food sources

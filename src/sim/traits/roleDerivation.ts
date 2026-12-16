@@ -30,7 +30,6 @@ export enum DerivedRole {
 export function deriveRole(traits: AntTraits): DerivedRole {
   const { taskAffinity, movementSpeed, pheromoneSensitivity, carryCapacity, wanderingRadius, energyEfficiency } = traits;
   const high = TRAIT_CONFIG.HIGH_AFFINITY_THRESHOLD;
-  const low = TRAIT_CONFIG.LOW_AFFINITY_THRESHOLD;
 
   // Food Gatherer: High gathering, high speed, high pheromone sensitivity, high carry
   const isFoodGatherer =

@@ -1,0 +1,80 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  "files": {
+    "includes": ["src/**", "scripts/**", "vite.config.ts", "!dist", "!node_modules"]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "semicolons": "always",
+      "trailingCommas": "es5"
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "style": {
+        "noParameterAssign": "off",
+        "useConst": "warn",
+        "useImportType": "off"
+      },
+      "suspicious": {
+        "noExplicitAny": "warn"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["src/sim/**", "src/systems/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "phaser": "Core simulation and systems must remain engine-agnostic (no Phaser imports)."
+                },
+                "patterns": [
+                  {
+                    "group": ["phaser/*", "phaser/**"],
+                    "message": "Core simulation and systems must remain engine-agnostic (no Phaser imports)."
+                  },
+                  {
+                    "group": [
+                      "**/render/*",
+                      "**/render/**",
+                      "../render/*",
+                      "../../render/*",
+                      "@/render/*",
+                      "@/render/**"
+                    ],
+                    "message": "Core simulation and systems must not import from src/render/."
+                  },
+                  {
+                    "group": [
+                      "**/scenes/*",
+                      "**/scenes/**",
+                      "../scenes/*",
+                      "../../scenes/*",
+                      "@/scenes/*",
+                      "@/scenes/**"
+                    ],
+                    "message": "Core simulation and systems must not import from src/scenes/."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

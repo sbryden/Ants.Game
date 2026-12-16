@@ -4,6 +4,7 @@ import { World } from '../World';
 import { Obstacle } from '../Obstacle';
 import { PerceptionData } from './PerceptionData';
 import { PheromoneType } from '../PheromoneType';
+import { fallbackRandom, RandomFn } from '../prng';
 import { samplePheromoneGradient } from './pheromoneBehaviors';
 
 /**
@@ -29,8 +30,12 @@ export interface MovementConfig {
  * 
  * Extension point: Future behaviors (pheromone following, pathfinding) can replace this
  */
-export function applyRandomWander(ant: Ant, config: MovementConfig): void {
-  const angle = Math.random() * Math.PI * 2;
+export function applyRandomWander(
+  ant: Ant,
+  config: MovementConfig,
+  rng: RandomFn = fallbackRandom
+): void {
+  const angle = rng() * Math.PI * 2;
   ant.targetVx = Math.cos(angle) * config.speed;
   ant.targetVy = Math.sin(angle) * config.speed;
 }
@@ -143,9 +148,13 @@ export function shouldChangeDirection(
  * 
  * Extension point: Future task assignment system could replace this
  */
-export function initializeMovementIfIdle(ant: Ant, config: MovementConfig): void {
+export function initializeMovementIfIdle(
+  ant: Ant,
+  config: MovementConfig,
+  rng: RandomFn = fallbackRandom
+): void {
   if (ant.state === AntState.IDLE) {
-    applyRandomWander(ant, config);
+    applyRandomWander(ant, config, rng);
   }
 }
 
@@ -252,7 +261,7 @@ export function resolveObstacleCollisions(ant: Ant, world: World): void {
 
       if (distance === 0) {
         // Ant exactly at obstacle center - push in random direction
-        const angle = Math.random() * Math.PI * 2;
+        const angle = world.rng() * Math.PI * 2;
         ant.x = obstacle.x + Math.cos(angle) * (obstacle.radius + 1);
         ant.y = obstacle.y + Math.sin(angle) * (obstacle.radius + 1);
       } else {
