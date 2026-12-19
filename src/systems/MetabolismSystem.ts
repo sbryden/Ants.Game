@@ -1,8 +1,9 @@
-import { ENERGY_CONFIG, MOVEMENT_CONFIG } from '../config/sim';
+import { ANT_CARRY_CONFIG, ENERGY_CONFIG, MOVEMENT_CONFIG } from '../config/sim';
 import { Ant } from '../sim/Ant';
 import { AntState } from '../sim/AntState';
 import { MovementConfig } from '../sim/behaviors/antBehaviors';
 import { Colony } from '../sim/Colony';
+import { RandomFn } from '../sim/prng';
 
 /**
  * MetabolismSystem manages per-ant energy consumption, colony feeding,
@@ -39,7 +40,40 @@ export class MetabolismSystem {
   }
 
   /**
-   * Compute energy- and trait-adjusted movement config using a reusable scratch object.
+   * Modulate an ant's dynamic pace (occasional bursts, pauses, and steady cruising)
+   * deterministically using the world PRNG.
+   */
+  public updateAntPace(ant: Ant, deltaTime: number, rng: RandomFn): void {
+    ant.paceTimer -= deltaTime;
+    if (ant.paceTimer <= 0) {
+      const roll = rng();
+      if (roll < MOVEMENT_CONFIG.PACE_SLOW_CHANCE) {
+        ant.targetPaceFactor =
+          MOVEMENT_CONFIG.PACE_SLOW_MIN +
+          rng() * (MOVEMENT_CONFIG.PACE_SLOW_MAX - MOVEMENT_CONFIG.PACE_SLOW_MIN);
+        ant.paceTimer = 0.35 + rng() * 0.45;
+      } else if (roll < MOVEMENT_CONFIG.PACE_SLOW_CHANCE + MOVEMENT_CONFIG.PACE_FAST_CHANCE) {
+        ant.targetPaceFactor =
+          MOVEMENT_CONFIG.PACE_FAST_MIN +
+          rng() * (MOVEMENT_CONFIG.PACE_FAST_MAX - MOVEMENT_CONFIG.PACE_FAST_MIN);
+        ant.paceTimer = 0.7 + rng() * 0.9;
+      } else {
+        ant.targetPaceFactor =
+          MOVEMENT_CONFIG.PACE_NORMAL_MIN +
+          rng() * (MOVEMENT_CONFIG.PACE_NORMAL_MAX - MOVEMENT_CONFIG.PACE_NORMAL_MIN);
+        ant.paceTimer =
+          MOVEMENT_CONFIG.PACE_DURATION_MIN +
+          rng() * (MOVEMENT_CONFIG.PACE_DURATION_MAX - MOVEMENT_CONFIG.PACE_DURATION_MIN);
+      }
+    }
+
+    const lerp = Math.min(1, deltaTime * MOVEMENT_CONFIG.PACE_LERP_RATE);
+    ant.paceFactor += (ant.targetPaceFactor - ant.paceFactor) * lerp;
+  }
+
+  /**
+   * Compute energy-, trait-, individual stride-, pace-, and carry-load-adjusted movement config
+   * using a reusable scratch object.
    */
   public getMovementConfigForAnt(ant: Ant): MovementConfig {
     const energyPercent = ant.energy / ENERGY_CONFIG.MAX_ENERGY;
@@ -55,8 +89,17 @@ export class MetabolismSystem {
       energyMultiplier = ENERGY_CONFIG.SPEED_MULTIPLIERS.STARVING;
     }
 
+    const maxCap = Math.max(0.001, ANT_CARRY_CONFIG.MAX_CAPACITY * ant.traits.carryCapacity);
+    const carryRatio = Math.min(1, ant.carriedFood / maxCap);
+    const loadFactor = 1 - MOVEMENT_CONFIG.CARRY_LOAD_SPEED_PENALTY * carryRatio;
+
     this.scratchMovementConfig.speed =
-      this.baseMovementConfig.speed * energyMultiplier * ant.traits.movementSpeed;
+      this.baseMovementConfig.speed *
+      energyMultiplier *
+      ant.traits.movementSpeed *
+      ant.baseSpeedFactor *
+      ant.paceFactor *
+      loadFactor;
     this.scratchMovementConfig.changeDirectionInterval =
       this.baseMovementConfig.changeDirectionInterval;
     this.scratchMovementConfig.turnSpeed = this.baseMovementConfig.turnSpeed;

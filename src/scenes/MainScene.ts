@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
-import { CAMERA_CONFIG, SCENE_CONFIG, THEME_CONFIG, WORLD_CONFIG } from '../config';
+import { CAMERA_CONFIG, RENDER_CONFIG, SCENE_CONFIG, THEME_CONFIG, WORLD_CONFIG } from '../config';
 import { AntRenderer } from '../render/AntRenderer';
 import { ColonyRenderer } from '../render/ColonyRenderer';
 import { FoodSourceRenderer } from '../render/FoodSourceRenderer';
+import { GroundRenderer } from '../render/GroundRenderer';
 import { ObstacleRenderer } from '../render/ObstacleRenderer';
 import { PheromoneRenderer } from '../render/PheromoneRenderer';
 import { Ant } from '../sim/Ant';
@@ -28,6 +29,7 @@ const BRUSH_ORDER: readonly BrushMode[] = ['OFF', 'FOOD', 'NEST', 'DANGER'];
 export class MainScene extends Phaser.Scene {
   private world!: World;
   private simulationSystem!: SimulationSystem;
+  private groundRenderer!: GroundRenderer;
   private antRenderer!: AntRenderer;
   private colonyRenderer!: ColonyRenderer;
   private obstacleRenderer!: ObstacleRenderer;
@@ -87,16 +89,24 @@ export class MainScene extends Phaser.Scene {
     this.addTestObstacles();
     this.simulationSystem.initializeWorld(antCount);
 
+    // Ground texture layer (must be created before TouchHud so hudCamera ignores it)
+    this.groundRenderer = new GroundRenderer(this, this.currentTheme);
+    this.groundRenderer.setDepth(RENDER_CONFIG.GROUND_DEPTH);
+
     // Draw subtle world boundary border so edges are visible when zoomed far out
-    this.worldBorderGraphics = this.add.graphics();
+    this.worldBorderGraphics = this.add.graphics().setDepth(RENDER_CONFIG.BORDER_DEPTH);
     this.drawWorldBorder(worldWidth, worldHeight);
 
-    // Initialize rendering with theme
-    this.antRenderer = new AntRenderer(this, this.currentTheme);
+    // Initialize rendering with theme and explicit layer ordering
     this.colonyRenderer = new ColonyRenderer(this, this.currentTheme);
-    this.obstacleRenderer = new ObstacleRenderer(this, this.currentTheme);
+    this.colonyRenderer.setDepth(RENDER_CONFIG.COLONY_DEPTH);
     this.pheromoneRenderer = new PheromoneRenderer(this, this.currentTheme);
     this.foodSourceRenderer = new FoodSourceRenderer(this, this.currentTheme);
+    this.foodSourceRenderer.setDepth(RENDER_CONFIG.FOOD_DEPTH);
+    this.obstacleRenderer = new ObstacleRenderer(this, this.currentTheme);
+    this.obstacleRenderer.setDepth(RENDER_CONFIG.OBSTACLE_DEPTH);
+    this.antRenderer = new AntRenderer(this, this.currentTheme);
+    this.antRenderer.setDepth(RENDER_CONFIG.ANT_DEPTH);
 
     if (config.pheromones) {
       this.pheromoneRenderer.setVisible(true);
@@ -163,15 +173,17 @@ export class MainScene extends Phaser.Scene {
     this.input.mouse?.disableContextMenu();
   }
 
-  update(_time: number, delta: number): void {
+  update(time: number, delta: number): void {
     // Clamp frame delta so background tab switches never destabilize integration
     const deltaTime = Math.min(delta / 1000, 0.05);
+    const timeSec = time / 1000;
     const speedMultiplier = this.getSpeedMultiplier();
 
     // Update camera panning (WASD/arrows + touch flick inertia)
     this.cameraController.update(deltaTime);
 
-    // Update world border stroke width when zoom changes
+    // Update textured ground alignment & world border stroke width
+    this.groundRenderer.render(this.world.width, this.world.height);
     this.drawWorldBorder(this.world.width, this.world.height);
 
     if (!this.paused) {
@@ -194,11 +206,11 @@ export class MainScene extends Phaser.Scene {
     this.colonyRenderer.render(this.world.getColonies());
 
     // Render food sources
-    this.foodSourceRenderer.render(this.world.foodSources);
+    this.foodSourceRenderer.render(this.world.foodSources, timeSec);
 
     // Render ants on top
     const ants = this.world.getAllAnts();
-    this.antRenderer.render(ants, this.traitOverlayEnabled);
+    this.antRenderer.render(ants, this.traitOverlayEnabled, timeSec);
 
     // Update UI & diagnostics
     this.updateDebugUI(ants);
@@ -410,6 +422,10 @@ export class MainScene extends Phaser.Scene {
    * Generate color legend text based on current theme
    */
   private generateLegendText(): string {
+    if (this.currentTheme.antVisual.useRealisticBlack) {
+      return 'Ants: Black workers | Press Y (Traits) for role colors';
+    }
+
     const colors = this.currentTheme.antColors;
 
     const getColorName = (hex: number): string => {
@@ -594,6 +610,7 @@ export class MainScene extends Phaser.Scene {
     this.cameraController?.destroy();
     this.touchHud?.destroy();
     this.worldBorderGraphics?.destroy();
+    this.groundRenderer?.destroy();
     this.antRenderer?.destroy();
     this.colonyRenderer?.destroy();
     this.obstacleRenderer?.destroy();

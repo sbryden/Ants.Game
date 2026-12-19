@@ -1,3 +1,4 @@
+import { PHEROMONE_BEHAVIOR_CONFIG } from '../../config/sim';
 import { Ant } from '../Ant';
 import { PheromoneGrid } from '../PheromoneGrid';
 import { PheromoneType } from '../PheromoneType';
@@ -116,37 +117,60 @@ export function samplePheromoneGradient(
 }
 
 /**
- * Calculate the direction of strongest pheromone gradient from samples
- * Returns angle in radians pointing toward highest concentration
- * Returns null if no meaningful gradient (flat/low signal)
- * 
- * @param samples - Gradient samples from 8 directions
- * @param threshold - Minimum concentration to consider (0-1)
- * @returns Angle in radians (0 = East, PI/2 = South) or null if below threshold
+ * Calculate the direction of strongest pheromone gradient from samples.
+ * When headingAngle is provided (moving ant), biases toward the forward antennae cone
+ * so ants don't U-turn onto pheromone directly behind their abdomen.
+ * Returns angle in radians or null if no meaningful gradient meets threshold.
  */
 export function calculateGradientDirection(
   samples: GradientSamples,
-  threshold: number = 0.01
+  threshold: number = 0.01,
+  headingAngle?: number
 ): number | null {
   // Ignore very weak signals
   if (samples.maxConcentration < threshold) {
     return null;
   }
 
-  // Find the direction with highest pheromone concentration
-  let maxIndex = 0;
-  let maxStrength = samples.samples[0] ?? 0;
+  if (headingAngle === undefined) {
+    // Stationary 360-degree sniffing (original behavior)
+    let maxIndex = 0;
+    let maxStrength = samples.samples[0] ?? 0;
 
-  for (let i = 1; i < samples.samples.length; i++) {
+    for (let i = 1; i < samples.samples.length; i++) {
+      const sample = samples.samples[i] ?? 0;
+      if (sample > maxStrength) {
+        maxStrength = sample;
+        maxIndex = i;
+      }
+    }
+
+    return SAMPLE_DIRECTIONS[maxIndex] ?? null;
+  }
+
+  const maxCone = PHEROMONE_BEHAVIOR_CONFIG.FORWARD_CONE_RAD;
+  let bestDirection: number | null = null;
+  let bestScore = -1;
+
+  for (let i = 0; i < SAMPLE_DIRECTIONS.length; i++) {
+    const dir = SAMPLE_DIRECTIONS[i] ?? 0;
     const sample = samples.samples[i] ?? 0;
-    if (sample > maxStrength) {
-      maxStrength = sample;
-      maxIndex = i;
+    if (sample < threshold) continue;
+
+    let delta = dir - headingAngle;
+    while (delta > Math.PI) delta -= Math.PI * 2;
+    while (delta < -Math.PI) delta += Math.PI * 2;
+    const absDelta = Math.abs(delta);
+    if (absDelta > maxCone) continue;
+
+    const score = sample * (0.7 + 0.3 * Math.cos(absDelta));
+    if (score > bestScore) {
+      bestScore = score;
+      bestDirection = dir;
     }
   }
 
-  // Return the angle of the strongest direction
-  return SAMPLE_DIRECTIONS[maxIndex] ?? null;
+  return bestDirection;
 }
 
 /**

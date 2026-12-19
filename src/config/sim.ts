@@ -70,6 +70,52 @@ export const MOVEMENT_CONFIG = {
    * Lower values = more realistic, gradual turns
    */
   TURN_SPEED: 0.3,
+
+  /**
+   * Per-ant baseline stride speed range (multiplied by SPEED)
+   */
+  BASE_SPEED_MIN: 0.75,
+  BASE_SPEED_MAX: 1.28,
+
+  /**
+   * Dynamic pace burst / pause modulation probabilities and multipliers
+   */
+  PACE_SLOW_CHANCE: 0.15,
+  PACE_SLOW_MIN: 0.35,
+  PACE_SLOW_MAX: 0.6,
+  PACE_FAST_CHANCE: 0.25,
+  PACE_FAST_MIN: 1.18,
+  PACE_FAST_MAX: 1.42,
+  PACE_NORMAL_MIN: 0.82,
+  PACE_NORMAL_MAX: 1.14,
+  PACE_DURATION_MIN: 0.5,
+  PACE_DURATION_MAX: 1.9,
+  PACE_LERP_RATE: 5.0,
+
+  /**
+   * Speed penalty applied at full carry capacity (0.18 => 0.82x unloaded speed)
+   */
+  CARRY_LOAD_SPEED_PENALTY: 0.18,
+
+  /**
+   * Context-aware ant-to-ant separation spacing parameters.
+   * Ants stay comfortable closer together when near/at food or funneling into the nest,
+   * and keep wider personal space when wandering, exploring, or returning in open ground.
+   */
+  SEPARATION: {
+    CELL_SIZE: 24,
+    OPEN_SOFT_RADIUS: 22,
+    OPEN_HARD_RADIUS: 9.5,
+    OPEN_STEER_STRENGTH: 0.85,
+    FOOD_COMFORT_RANGE: 38,
+    FOOD_SOFT_RADIUS: 11,
+    FOOD_HARD_RADIUS: 6.5,
+    FOOD_STEER_STRENGTH: 0.4,
+    NEST_SOFT_RADIUS: 9,
+    NEST_HARD_RADIUS: 5,
+    NEST_STEER_STRENGTH: 0.25,
+    MAX_PUSH_PER_TICK: 2.0,
+  },
 } as const;
 
 /**
@@ -199,6 +245,13 @@ export const COLONY_CONFIG = {
    * Safety buffer of food (per ant) before considering colony struggling
    */
   SAFETY_FOOD_PER_ANT: 0.2,
+
+  /**
+   * Staggered initial emergence parameters so ants trickle out of the nest organically
+   */
+  EMERGENCE_STAGGER_DURATION: 6.0,
+  EMERGENCE_INITIAL_BURST_FRACTION: 0.15,
+  EMERGENCE_INITIAL_BURST_WINDOW: 0.6,
 } as const;
 
 /**
@@ -233,10 +286,9 @@ export const PHEROMONE_CONFIG = {
 
   /**
    * Decay rate per second for Food pheromone (0-1)
-   * Higher = faster decay. 0.05 = loses 5% strength per second
-   * Lowered to allow trails to persist longer and accumulate
+   * Higher = faster decay. 0.15 lets reinforced trails stay vivid while unreinforced trails fade naturally.
    */
-  FOOD_DECAY_RATE: 0.05,
+  FOOD_DECAY_RATE: 0.15,
 
   /**
    * Decay rate per second for Nest pheromone (0-1)
@@ -368,10 +420,36 @@ export const PHEROMONE_BEHAVIOR_CONFIG = {
   /**
    * Minimum pheromone concentration threshold for gradient detection (0-1)
    * Signal below this is considered noise and ignored
-   * Prevents ants from getting stuck on stale/weak pheromones
-   * Lowered to 0.005 to make wandering ants more responsive to trails
    */
-  GRADIENT_THRESHOLD: 0.005,
+  GRADIENT_THRESHOLD: 0.05,
+
+  /**
+   * Forward antennae sensing cone half-angle (radians, ~126 deg).
+   * Moving ants ignore food pheromone directly behind them to avoid U-turning onto their own trail.
+   */
+  FORWARD_CONE_RAD: 2.2,
+
+  /**
+   * Local food pheromone strength that counts as lingering inside a food-scent zone.
+   */
+  STALE_TRAIL_THRESHOLD: 0.08,
+
+  /**
+   * Displacement (px) that counts as forward progress along a trail (resets empty-trail patience).
+   */
+  TRAIL_PROGRESS_RADIUS: 45,
+
+  /**
+   * Seconds an ant inspects/searches an empty food-scent hotspot before dispersing.
+   */
+  EMPTY_TRAIL_PATIENCE_MIN: 1.5,
+  EMPTY_TRAIL_PATIENCE_MAX: 3.0,
+
+  /**
+   * Seconds a disillusioned ant ignores stale food pheromone while fanning out to scout.
+   */
+  PHEROMONE_IGNORE_MIN: 5.5,
+  PHEROMONE_IGNORE_MAX: 9.0,
 } as const;
 
 /**
@@ -425,12 +503,29 @@ export const FOOD_CONFIG = {
   /**
    * Expanded-world initial and near-colony food placement parameters
    */
-  EXPANDED_STARTER_NEAR_COUNT: 3,
+  EXPANDED_STARTER_NEAR_COUNT: 2,
+  EXPANDED_STARTER_MID_COUNT: 3,
   EXPANDED_STARTER_FAR_COUNT: 12,
-  NEAR_COLONY_MIN_RADIUS: 180,
-  NEAR_COLONY_MAX_RADIUS: 550,
-  NEAR_COLONY_RESPAWN_MAX_RADIUS: 700,
-  NEAR_COLONY_RESPAWN_THRESHOLD: 1200,
+  NEAR_COLONY_MIN_RADIUS: 360,
+  NEAR_COLONY_MAX_RADIUS: 820,
+  MID_COLONY_MIN_RADIUS: 900,
+  MID_COLONY_MAX_RADIUS: 1800,
+  NEAR_COLONY_RESPAWN_MAX_RADIUS: 950,
+  NEAR_COLONY_RESPAWN_THRESHOLD: 1400,
+  MIN_FOOD_SPACING: 320,
+
+  /**
+   * Food perimeter surrounding, slot capacity, and anti-clipping parameters
+   */
+  ANT_BODY_CLEARANCE: 4.0,
+  ANT_FEEDING_OFFSET: 5.5,
+  ANT_SLOT_ARC_SPACING: 17,
+  MIN_FEEDING_SLOTS: 2,
+  SLOT_HOLD_MARGIN: 16,
+  CROWD_ORBIT_OFFSET: 16,
+  CROWD_PATIENCE_MIN: 2.5,
+  CROWD_PATIENCE_MAX: 4.5,
+  FOOD_AVOID_RANGE: 22,
 } as const;
 
 /**

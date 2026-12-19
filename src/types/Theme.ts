@@ -26,6 +26,30 @@ export interface Theme {
   backgroundColor: number;
 
   /**
+   * Textured ground palette (hex numbers)
+   */
+  groundColors: {
+    base: number;
+    patchLight: number;
+    patchDark: number;
+    pebbleLight: number;
+    pebbleDark: number;
+    tuft: number;
+    tuftAlpha: number;
+  };
+
+  /**
+   * Ant procedural sprite styling (hex numbers)
+   */
+  antVisual: {
+    useRealisticBlack: boolean;
+    bodyColor: number;
+    highlightColor: number;
+    legColor: number;
+    shadowAlpha: number;
+  };
+
+  /**
    * Ant body colors by state (hex numbers)
    */
   antColors: {
@@ -59,6 +83,21 @@ export interface Theme {
   foodColors: {
     food: number;
     border: number;
+    highlight: number;
+    shadow: number;
+    crumb: number;
+  };
+
+  /**
+   * Faceted rock obstacle colors (hex numbers)
+   */
+  rockColors: {
+    base: number;
+    highlight: number;
+    shadow: number;
+    crack: number;
+    outline: number;
+    dropShadowAlpha: number;
   };
 
   /**

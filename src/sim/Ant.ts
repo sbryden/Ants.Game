@@ -1,3 +1,4 @@
+import { FOOD_CONFIG, MOVEMENT_CONFIG, PHEROMONE_BEHAVIOR_CONFIG } from '../config/sim';
 import { AntState } from './AntState';
 import { fallbackRandom, RandomFn } from './prng';
 import { AntTraits, initializeTraits } from './traits/AntTraits';
@@ -38,6 +39,30 @@ export class Ant {
   // Trait system - ant specialization profile
   public traits: AntTraits;
 
+  // Individual speed & dynamic pace state (deterministic via rng)
+  public baseSpeedFactor: number;
+  public paceFactor: number = 1.0;
+  public targetPaceFactor: number = 1.0;
+  public paceTimer: number;
+
+  // Food perimeter slot & crowding state
+  public feedingFoodId: string | null = null;
+  public feedingSlotAngle: number = 0;
+  public foodOrbitDirection: 1 | -1;
+  public crowdWaitTime: number = 0;
+  public crowdPatience: number;
+
+  // Stale-trail disillusionment & depleted-food return state
+  public returningFromDepletedFood: boolean = false;
+  public emptyTrailTime: number = 0;
+  public emptyTrailPatience: number;
+  public pheromoneIgnoreTimer: number = 0;
+  public trailAnchorX: number;
+  public trailAnchorY: number;
+
+  // Underground emergence wait timer (0 = already emerged / standalone spawn)
+  public emergenceDelay: number = 0;
+
   // Extension points for future systems (not yet implemented)
   // These will remain unused until Phase 2+
   // TODO: Add pheromone detection data structure
@@ -66,5 +91,23 @@ export class Ant {
     this.energy = 100;
     this.lastEnergyConsumption = 0;
     this.traits = initializeTraits(0.1, rng);
+
+    // Triangular distribution around midpoint for natural per-ant stride diversity
+    const speedT = (rng() + rng()) * 0.5;
+    this.baseSpeedFactor =
+      MOVEMENT_CONFIG.BASE_SPEED_MIN +
+      speedT * (MOVEMENT_CONFIG.BASE_SPEED_MAX - MOVEMENT_CONFIG.BASE_SPEED_MIN);
+    this.paceTimer = rng() * MOVEMENT_CONFIG.PACE_DURATION_MAX;
+    this.foodOrbitDirection = rng() < 0.5 ? 1 : -1;
+    this.crowdPatience =
+      FOOD_CONFIG.CROWD_PATIENCE_MIN +
+      rng() * (FOOD_CONFIG.CROWD_PATIENCE_MAX - FOOD_CONFIG.CROWD_PATIENCE_MIN);
+    this.emptyTrailPatience =
+      PHEROMONE_BEHAVIOR_CONFIG.EMPTY_TRAIL_PATIENCE_MIN +
+      rng() *
+        (PHEROMONE_BEHAVIOR_CONFIG.EMPTY_TRAIL_PATIENCE_MAX -
+          PHEROMONE_BEHAVIOR_CONFIG.EMPTY_TRAIL_PATIENCE_MIN);
+    this.trailAnchorX = x;
+    this.trailAnchorY = y;
   }
 }
