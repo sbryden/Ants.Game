@@ -164,9 +164,15 @@ export class SimulationSystem {
 
     // Food respawn: Remove depleted food sources and spawn replacements
     for (let i = this.world.foodSources.length - 1; i >= 0; i--) {
-      if (this.world.foodSources[i].isDepleted()) {
+      const food = this.world.foodSources[i];
+      if (food.isDepleted()) {
         this.world.foodSources.splice(i, 1);
-        this.world.spawnFoodSource();
+        const homeColony = colonies[0];
+        if (homeColony && Math.hypot(food.x - homeColony.x, food.y - homeColony.y) <= 1200) {
+          this.world.spawnFoodSourceNear(homeColony.x, homeColony.y, 180, 700);
+        } else {
+          this.world.spawnFoodSource();
+        }
       }
     }
 
@@ -540,9 +546,14 @@ export class SimulationSystem {
       applyRandomWander(ant, this.movementConfig);
     }
 
-    // Spawn initial food sources (10 sources to give ants a realistic chance
-    // of discovering food across the large world)
-    for (let i = 0; i < 10; i++) {
+    // Spawn starter food sources near the colony so ant foraging and pheromone
+    // trails work right away just like in the original play area
+    for (let i = 0; i < 3; i++) {
+      this.world.spawnFoodSourceNear(colony.x, colony.y, 180, 550);
+    }
+
+    // Spawn additional food sources across the expanded 100× world
+    for (let i = 0; i < 12; i++) {
       this.world.spawnFoodSource();
     }
   }

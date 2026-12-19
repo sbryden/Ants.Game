@@ -349,9 +349,9 @@ export const SCENE_CONFIG = {
   INSTRUCTIONS: {
     X: 16,
     Y: 56,
-    FONT_SIZE: '16px',
+    FONT_SIZE: '14px',
     COLOR: '#cccccc',
-    TEXT: 'Watch the ants wander and return home... | Scroll/±= to zoom | WASD to pan',
+    TEXT: 'Drag / WASD to pan | Pinch / Scroll / - = to zoom',
   },
 
   /**
@@ -359,7 +359,7 @@ export const SCENE_CONFIG = {
    */
   LEGEND: {
     X: 16,
-    Y: 84,
+    Y: 80,
     FONT_SIZE: '12px',
     COLOR: '#aaaaaa',
     TEXT: 'Colors: Gray=Idle, Brown=Wandering, Green=Foraging, Blue=Returning',
@@ -385,14 +385,12 @@ export const SCENE_CONFIG = {
 
 /**
  * Camera configuration
- * Controls zoom and pan behavior for navigating the large world
+ * Controls zoom and pan behavior for navigating the large world (desktop & iPad touch)
  */
 export const CAMERA_CONFIG = {
   /**
-   * Minimum zoom level (most zoomed out)
-   * Computed so the full world fits within the viewport:
-   *   min(canvas_width / WORLD_WIDTH, canvas_height / WORLD_HEIGHT)
-   * Stays in sync automatically if PHASER_CONFIG or WORLD_CONFIG changes.
+   * Default minimum zoom level (most zoomed out)
+   * MainScene also computes live min zoom from the active viewport dimensions on resize.
    */
   MIN_ZOOM: Math.min(
     PHASER_CONFIG.CANVAS_WIDTH / WORLD_CONFIG.WORLD_WIDTH,
@@ -405,13 +403,48 @@ export const CAMERA_CONFIG = {
   MAX_ZOOM: 5.0,
 
   /**
-   * Zoom step multiplier applied per scroll tick
-   * 0.15 = 15% zoom change per wheel notch
+   * Zoom step multiplier applied per scroll tick or key press
+   * 0.15 = 15% zoom change per step
    */
   ZOOM_STEP: 0.15,
 
   /**
-   * Camera pan speed in world pixels per second
+   * Zoom step multiplier for on-screen +/- buttons (larger for quick touch zooming)
+   */
+  BUTTON_ZOOM_STEP: 0.35,
+
+  /**
+   * Zoom factor on canvas double-tap
+   */
+  DOUBLE_TAP_ZOOM_FACTOR: 2.0,
+
+  /**
+   * Maximum time between taps (ms) to register a double-tap
+   */
+  DOUBLE_TAP_MAX_DELAY_MS: 300,
+
+  /**
+   * Maximum screen distance (px) between taps to register a double-tap
+   */
+  DOUBLE_TAP_MAX_DISTANCE: 36,
+
+  /**
+   * Minimum pointer movement (px) before a press is treated as a pan drag
+   */
+  DRAG_THRESHOLD: 6,
+
+  /**
+   * Exponential damping factor for post-flick touch pan inertia (higher = stops faster)
+   */
+  PAN_INERTIA_DAMPING: 8,
+
+  /**
+   * Minimum inertia speed (screen px/s) before velocity snaps to zero
+   */
+  PAN_INERTIA_MIN_SPEED: 15,
+
+  /**
+   * Camera pan speed in screen pixels per second for WASD keys
    */
   PAN_SPEED: 1000,
 } as const;
@@ -423,8 +456,8 @@ export const CAMERA_CONFIG = {
 export const PHEROMONE_CONFIG = {
   /**
    * Grid cell size in pixels
-   * 10px cells provide fine-grained trail resolution while keeping memory
-   * reasonable for the large world (102400/10 × 76800/10 = ~79M cells).
+   * 10px cells provide fine-grained trail resolution across the 100× world;
+   * PheromoneGrid uses sparse storage so only active trail cells consume memory.
    */
   GRID_CELL_SIZE: 10,
 

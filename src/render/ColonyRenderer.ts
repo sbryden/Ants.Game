@@ -9,10 +9,12 @@ import { Theme } from '../types/Theme';
  * Renders colonies as distinct markers to show home locations
  */
 export class ColonyRenderer {
+  private scene: Phaser.Scene;
   private graphics: Phaser.GameObjects.Graphics;
   private theme: Theme;
 
   constructor(scene: Phaser.Scene, theme?: Theme) {
+    this.scene = scene;
     this.graphics = scene.add.graphics();
     this.theme = theme || THEME_CONFIG.default;
   }
@@ -39,9 +41,11 @@ export class ColonyRenderer {
 
   /**
    * Draw a single colony nest
-   * Simple circle marker for MVP
+   * Simple circle marker for MVP; adds a subtle zoom-compensated ring when zoomed far out
    */
   private drawColony(colony: Colony): void {
+    const zoom = Math.max(this.scene.cameras.main.zoom, 0.001);
+
     // Draw nest base (filled circle) - use theme colors
     this.graphics.fillStyle(this.theme.colonyColors.nest, COLONY_RENDER_CONFIG.NEST_OPACITY);
     this.graphics.fillCircle(colony.x, colony.y, COLONY_RENDER_CONFIG.NEST_RADIUS);
@@ -53,6 +57,16 @@ export class ColonyRenderer {
     // Optional: Draw entrance (small inner circle for detail)
     this.graphics.fillStyle(this.theme.colonyColors.entrance, COLONY_RENDER_CONFIG.ENTRANCE_OPACITY);
     this.graphics.fillCircle(colony.x, colony.y, COLONY_RENDER_CONFIG.NEST_RADIUS * COLONY_RENDER_CONFIG.ENTRANCE_RADIUS_MULTIPLIER);
+
+    // When zoomed far out, draw a subtle screen-sized locator ring so the colony remains visible
+    if (zoom < 0.25) {
+      const markerRadius = Math.max(COLONY_RENDER_CONFIG.NEST_RADIUS, 8 / zoom);
+      const ringWidth = 2 / zoom;
+      this.graphics.lineStyle(ringWidth, this.theme.colonyColors.border, 0.85);
+      this.graphics.strokeCircle(colony.x, colony.y, markerRadius);
+      this.graphics.fillStyle(this.theme.colonyColors.nest, 0.85);
+      this.graphics.fillCircle(colony.x, colony.y, 4 / zoom);
+    }
 
     // TODO: Future phases could add nest structure visualization
     // TODO: Show resource count or colony health as visual indicator

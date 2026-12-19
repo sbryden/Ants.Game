@@ -56,44 +56,48 @@ export class PheromoneRenderer {
     cellSize: number,
     color: number
   ): void {
-    const data = grid.getGrid(type);
-    if (!data) return;
+    const activeCells = grid.getActiveCells(type);
+    if (!activeCells || activeCells.size === 0) return;
 
-    // Extract RGB components from hex color
+    // Extract RGB components from hex color once (avoid per-cell work)
     const r = (color >> 16) & 0xff;
     const g = (color >> 8) & 0xff;
     const b = color & 0xff;
+    const rgbaColor = Phaser.Display.Color.GetColor(r, g, b);
 
-    // Viewport culling: only render cells visible in the current camera view
-    const worldView = this.scene.cameras.main.worldView;
+    // Viewport culling bounds in grid coordinates
+    const cam = this.scene.cameras.main;
+    const worldView = cam.worldView;
     const startX = Math.max(0, Math.floor(worldView.x / cellSize));
     const startY = Math.max(0, Math.floor(worldView.y / cellSize));
     const endX = Math.min(gridWidth, Math.ceil((worldView.x + worldView.width) / cellSize));
     const endY = Math.min(gridHeight, Math.ceil((worldView.y + worldView.height) / cellSize));
 
-    // Render each visible cell with opacity based on strength
-    for (let y = startY; y < endY; y++) {
-      for (let x = startX; x < endX; x++) {
-        const index = y * gridWidth + x;
-        const strength = data[index];
+    // Keep trails subtly visible even when zoomed far out (at least ~2 screen px)
+    const drawSize = Math.max(cellSize, 2 / Math.max(cam.zoom, 0.001));
+    const drawOffset = (drawSize - cellSize) * 0.5;
 
-        if (strength > PHEROMONE_CONFIG.RENDER_THRESHOLD) {
-          // Normalize strength to 0-1 range using configured max strength
-          const normalizedStrength = Math.min(strength / PHEROMONE_CONFIG.MAX_STRENGTH, 1.0);
-          
-          // Use configured power curve for better visual perception
-          const opacity = Math.pow(normalizedStrength, PHEROMONE_CONFIG.VISUALIZATION_POWER) * PHEROMONE_CONFIG.MAX_OPACITY;
+    // Iterate only over active cells (O(active) instead of O(gridWidth * gridHeight))
+    for (const [index, strength] of activeCells) {
+      if (strength <= PHEROMONE_CONFIG.RENDER_THRESHOLD) continue;
 
-          // Calculate pixel position
-          const pixelX = x * cellSize;
-          const pixelY = y * cellSize;
+      const x = index % gridWidth;
+      const y = (index - x) / gridWidth;
 
-          // Create color with opacity
-          const rgbaColor = Phaser.Display.Color.GetColor(r, g, b);
-          this.graphics.fillStyle(rgbaColor, opacity);
-          this.graphics.fillRect(pixelX, pixelY, cellSize, cellSize);
-        }
-      }
+      if (x < startX || x >= endX || y < startY || y >= endY) continue;
+
+      // Normalize strength to 0-1 range using configured max strength
+      const normalizedStrength = Math.min(strength / PHEROMONE_CONFIG.MAX_STRENGTH, 1.0);
+
+      // Use configured power curve for better visual perception
+      const opacity = Math.pow(normalizedStrength, PHEROMONE_CONFIG.VISUALIZATION_POWER) * PHEROMONE_CONFIG.MAX_OPACITY;
+
+      // Calculate pixel position
+      const pixelX = x * cellSize - drawOffset;
+      const pixelY = y * cellSize - drawOffset;
+
+      this.graphics.fillStyle(rgbaColor, opacity);
+      this.graphics.fillRect(pixelX, pixelY, drawSize, drawSize);
     }
   }
 

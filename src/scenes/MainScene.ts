@@ -10,13 +10,17 @@ import { AntState } from '../sim/AntState';
 import { Ant } from '../sim/Ant';
 import { Obstacle } from '../sim/Obstacle';
 import { PheromoneType } from '../sim/PheromoneType';
-import { SCENE_CONFIG, WORLD_CONFIG, THEME_CONFIG, CAMERA_CONFIG } from '../config';
+import { WORLD_CONFIG, THEME_CONFIG, CAMERA_CONFIG } from '../config';
 import { GameConfig } from '../types/GameConfig';
 import { Theme } from '../types/Theme';
+import { CameraController } from './CameraController';
+import { HudController, InteractionTool } from './HudController';
+
+const TOOL_ORDER: InteractionTool[] = ['pan', 'food', 'nest', 'danger'];
 
 /**
  * Main game scene for Ants!
- * Wires up Phaser lifecycle to simulation system and rendering
+ * Wires up Phaser lifecycle to simulation system, rendering, camera navigation, and HUD
  */
 export class MainScene extends Phaser.Scene {
   private world!: World;
@@ -26,28 +30,30 @@ export class MainScene extends Phaser.Scene {
   private obstacleRenderer!: ObstacleRenderer;
   private pheromoneRenderer!: PheromoneRenderer;
   private foodSourceRenderer!: FoodSourceRenderer;
-  private titleText!: Phaser.GameObjects.Text;
-  private instructionsText!: Phaser.GameObjects.Text;
-  private debugText!: Phaser.GameObjects.Text;
-  private metricsText!: Phaser.GameObjects.Text;
-  private pheromoneOverlayText!: Phaser.GameObjects.Text;
-  private legendText!: Phaser.GameObjects.Text;
-  private hudCamera!: Phaser.Cameras.Scene2D.Camera;
+  private worldBorderGraphics!: Phaser.GameObjects.Graphics;
+  private cameraController!: CameraController;
+  private hudController!: HudController;
   private currentTheme!: Theme;
   private traitOverlayEnabled: boolean = false;
-  private panKeys?: {
-    up: Phaser.Input.Keyboard.Key;
-    down: Phaser.Input.Keyboard.Key;
-    left: Phaser.Input.Keyboard.Key;
-    right: Phaser.Input.Keyboard.Key;
-  };
-  private wheelHandler?: (pointer: Phaser.Input.Pointer, _objs: unknown, _dx: number, deltaY: number) => void;
+  private activeTool: InteractionTool = 'pan';
+
+  // Bound listeners for deterministic cleanup on scene shutdown
+  private handleKeyP?: () => void;
+  private handleKeyY?: () => void;
+  private handleKeyT?: () => void;
+  private handleKeyR?: () => void;
+  private handleResize?: (gameSize: Phaser.Structs.Size) => void;
+  private isCleanedUp: boolean = false;
 
   constructor() {
     super({ key: 'MainScene' });
   }
 
   create(): void {
+    this.isCleanedUp = false;
+    this.traitOverlayEnabled = false;
+    this.activeTool = 'pan';
+
     // Get configuration from scene data (passed from MenuScene)
     const config = this.scene.settings.data as GameConfig;
     const antCount = config?.antCount ?? WORLD_CONFIG.INITIAL_ANT_COUNT;
@@ -64,8 +70,12 @@ export class MainScene extends Phaser.Scene {
     this.simulationSystem = new SimulationSystem(this.world);
     this.simulationSystem.initializeWorld(antCount);
 
-    // Add test obstacles (hardcoded for MVP)
+    // Add obstacles near colony and across the 100× world
     this.addTestObstacles();
+
+    // Draw subtle world boundary border so edges are visible when zoomed far out
+    this.worldBorderGraphics = this.add.graphics();
+    this.drawWorldBorder(worldWidth, worldHeight);
 
     // Initialize rendering with theme
     this.antRenderer = new AntRenderer(this, this.currentTheme);
@@ -74,157 +84,78 @@ export class MainScene extends Phaser.Scene {
     this.pheromoneRenderer = new PheromoneRenderer(this, this.currentTheme);
     this.foodSourceRenderer = new FoodSourceRenderer(this, this.currentTheme);
 
-    // Configure camera: bounds cover full world, start centered on colony (world center)
-    this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
-    this.cameras.main.centerOn(worldWidth / 2, worldHeight / 2);
+    // Initialize camera controller (touch pinch/pan, mouse wheel/drag, keyboard WASD/arrows/+/-)
+    this.cameraController = new CameraController(this, this.cameras.main, {
+      worldWidth,
+      worldHeight,
+      isSinglePointerPanEnabled: () => this.activeTool === 'pan',
+      onCameraChange: () => {
+        if (this.hudController) {
+          this.hudController.setZoomLevel(this.cameras.main.zoom);
+        }
+      },
+    });
 
-    // Set up WASD pan keys (only when keyboard plugin is available)
-    if (this.input.keyboard) {
-      const keyboard = this.input.keyboard;
-      this.panKeys = {
-        up: keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W),
-        down: keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S),
-        left: keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A),
-        right: keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D),
-      };
-    }
-
-    // Mouse wheel zoom: adjust zoom and keep the world point under the pointer fixed
-    this.wheelHandler = (pointer: Phaser.Input.Pointer, _objs: unknown, _dx: number, deltaY: number): void => {
-      const cam = this.cameras.main;
-      // World position under the pointer before zoom
-      const worldPointBefore = cam.getWorldPoint(pointer.x, pointer.y);
-      const factor = deltaY > 0 ? (1 - CAMERA_CONFIG.ZOOM_STEP) : (1 + CAMERA_CONFIG.ZOOM_STEP);
-      const newZoom = Phaser.Math.Clamp(cam.zoom * factor, CAMERA_CONFIG.MIN_ZOOM, CAMERA_CONFIG.MAX_ZOOM);
-      cam.setZoom(newZoom);
-      // Adjust scroll so the same world point remains under the pointer
-      const worldPointAfter = cam.getWorldPoint(pointer.x, pointer.y);
-      cam.scrollX += worldPointBefore.x - worldPointAfter.x;
-      cam.scrollY += worldPointBefore.y - worldPointAfter.y;
-    };
-    this.input.on('wheel', this.wheelHandler);
-
-    // Display title with theme colors
-    this.titleText = this.add
-      .text(SCENE_CONFIG.TITLE.X, SCENE_CONFIG.TITLE.Y, SCENE_CONFIG.TITLE.TEXT, {
-        fontSize: SCENE_CONFIG.TITLE.FONT_SIZE,
-        color: this.currentTheme.uiColors.title,
-        fontStyle: 'bold',
-      })
-      .setDepth(SCENE_CONFIG.UI_DEPTH);
-
-    // Display instructions
-    this.instructionsText = this.add
-      .text(SCENE_CONFIG.INSTRUCTIONS.X, SCENE_CONFIG.INSTRUCTIONS.Y, SCENE_CONFIG.INSTRUCTIONS.TEXT, {
-        fontSize: SCENE_CONFIG.INSTRUCTIONS.FONT_SIZE,
-        color: this.currentTheme.uiColors.text,
-      })
-      .setDepth(SCENE_CONFIG.UI_DEPTH);
-
-    // State color legend (dynamic based on theme)
-    const legendText = this.generateLegendText();
-    this.legendText = this.add
-      .text(SCENE_CONFIG.LEGEND.X, SCENE_CONFIG.LEGEND.Y, legendText, {
-        fontSize: SCENE_CONFIG.LEGEND.FONT_SIZE,
-        color: this.currentTheme.uiColors.textDim,
-      })
-      .setDepth(SCENE_CONFIG.UI_DEPTH);
-
-    // Pheromone overlay indicator
-    this.pheromoneOverlayText = this.add
-      .text(SCENE_CONFIG.LEGEND.X, SCENE_CONFIG.LEGEND.Y + 20, 'Press P to toggle pheromone overlay (OFF) | Press Y to toggle trait visualization (OFF)', {
-        fontSize: SCENE_CONFIG.LEGEND.FONT_SIZE,
-        color: this.currentTheme.uiColors.textDim,
-      })
-      .setDepth(SCENE_CONFIG.UI_DEPTH);
-
-    // Debug: State distribution counter
-    this.debugText = this.add
-      .text(SCENE_CONFIG.DEBUG.X, this.scale.height - SCENE_CONFIG.DEBUG.Y_OFFSET_FROM_BOTTOM, '', {
-        fontSize: SCENE_CONFIG.DEBUG.FONT_SIZE,
-        color: this.currentTheme.uiColors.text,
-        backgroundColor: SCENE_CONFIG.DEBUG.BACKGROUND_COLOR,
-        padding: SCENE_CONFIG.DEBUG.PADDING,
-      })
-      .setDepth(SCENE_CONFIG.UI_DEPTH);
-
-    // Colony metrics display
-    this.metricsText = this.add
-      .text(SCENE_CONFIG.DEBUG.X, this.scale.height - SCENE_CONFIG.DEBUG.Y_OFFSET_FROM_BOTTOM - 30, '', {
-        fontSize: SCENE_CONFIG.DEBUG.FONT_SIZE,
-        color: this.currentTheme.uiColors.text,
-        backgroundColor: SCENE_CONFIG.DEBUG.BACKGROUND_COLOR,
-        padding: SCENE_CONFIG.DEBUG.PADDING,
-      })
-      .setDepth(SCENE_CONFIG.UI_DEPTH);
-
-    // Create a dedicated HUD camera that never zooms or scrolls.
-    // The main camera ignores HUD elements; the HUD camera ignores world elements.
-    this.hudCamera = this.cameras.add(0, 0, this.scale.width, this.scale.height);
-    const hudElements: Phaser.GameObjects.GameObject[] = [
-      this.titleText, this.instructionsText, this.legendText,
-      this.pheromoneOverlayText, this.debugText, this.metricsText,
-    ];
-    this.cameras.main.ignore(hudElements);
-    for (const child of this.children.list) {
-      if (!hudElements.includes(child)) {
-        this.hudCamera.ignore(child);
+    // Initialize dedicated fixed HUD camera and touch-friendly controls
+    this.hudController = new HudController(
+      this,
+      this.currentTheme,
+      this.generateLegendText(),
+      {
+        onTogglePheromones: () => this.togglePheromones(),
+        onToggleTraits: () => this.toggleTraits(),
+        onCycleTool: () => this.cycleTool(),
+        onReturnToMenu: () => this.returnToMenu(),
+        onZoomIn: () => this.cameraController.zoomByFactor(1 + CAMERA_CONFIG.BUTTON_ZOOM_STEP),
+        onZoomOut: () => this.cameraController.zoomByFactor(1 - CAMERA_CONFIG.BUTTON_ZOOM_STEP),
+        onResetView: () => this.centerOnColony(1.0),
+        onCenterColony: () => {
+          const targetZoom = this.cameras.main.zoom < 0.25 ? 1.0 : undefined;
+          this.centerOnColony(targetZoom);
+        },
       }
+    );
+    this.hudController.setZoomLevel(this.cameras.main.zoom);
+
+    // Keyboard shortcuts (guarded for touch-only devices without keyboard plugin)
+    if (this.input.keyboard) {
+      this.handleKeyP = () => this.togglePheromones();
+      this.handleKeyY = () => this.toggleTraits();
+      this.handleKeyT = () => this.depositTestPheromones();
+      this.handleKeyR = () => this.returnToMenu();
+
+      this.input.keyboard.on('keydown-P', this.handleKeyP);
+      this.input.keyboard.on('keydown-Y', this.handleKeyY);
+      this.input.keyboard.on('keydown-T', this.handleKeyT);
+      this.input.keyboard.on('keydown-R', this.handleKeyR);
     }
 
-    // Set up keyboard input for pheromone overlay toggle
-    this.input.keyboard?.on('keydown-P', () => {
-      this.pheromoneRenderer.toggle();
-      this.updatePheromoneOverlayText();
-    });
+    // Handle viewport resize and iPad orientation changes
+    this.handleResize = (gameSize: Phaser.Structs.Size) => {
+      const width = gameSize.width;
+      const height = gameSize.height;
+      this.cameras.main.setViewport(0, 0, width, height);
+      this.hudController.layout(width, height);
+      this.cameraController.handleResize();
+    };
+    this.scale.on('resize', this.handleResize);
 
-    // Trait visualization toggle: Press 'Y' to toggle trait overlay
-    this.input.keyboard?.on('keydown-Y', () => {
-      this.traitOverlayEnabled = !this.traitOverlayEnabled;
-      this.updatePheromoneOverlayText();
-    });
+    // Register Phaser shutdown lifecycle hook so cleanup runs regardless of how scene exits
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanup, this);
 
-    // Test key: Press 'T' to deposit test pheromones
-    this.input.keyboard?.on('keydown-T', () => {
-      this.depositTestPheromones();
-    });
-
-    // Zoom keys: '-' zooms out, '=' (keyCode 187, named PLUS in Phaser) zooms in
-    this.input.keyboard?.on('keydown-MINUS', () => {
-      const cam = this.cameras.main;
-      const newZoom = Phaser.Math.Clamp(cam.zoom * (1 - CAMERA_CONFIG.ZOOM_STEP), CAMERA_CONFIG.MIN_ZOOM, CAMERA_CONFIG.MAX_ZOOM);
-      cam.setZoom(newZoom);
-    });
-    this.input.keyboard?.on('keydown-PLUS', () => {
-      const cam = this.cameras.main;
-      const newZoom = Phaser.Math.Clamp(cam.zoom * (1 + CAMERA_CONFIG.ZOOM_STEP), CAMERA_CONFIG.MIN_ZOOM, CAMERA_CONFIG.MAX_ZOOM);
-      cam.setZoom(newZoom);
-    });
-
-    // Restart key: Press 'R' to return to menu
-    this.input.keyboard?.on('keydown-R', () => {
-      this.returnToMenu();
-    });
-
-    // Prevent default context menu for right-click test functionality
+    // Prevent default context menu for right-click pheromone deposition on desktop
     this.input.mouse?.disableContextMenu();
   }
 
   update(_time: number, delta: number): void {
-    // Convert delta from milliseconds to seconds
-    const deltaTime = delta / 1000;
+    // Clamp delta to avoid huge simulation jumps when returning from background tab on iPad
+    const deltaTime = Math.min(delta / 1000, 0.1);
 
-    // Camera panning with WASD
-    // Dividing by cam.zoom keeps perceived movement speed consistent:
-    // zoomed out (small zoom) → more world pixels per frame to feel the same speed.
-    const cam = this.cameras.main;
-    if (this.panKeys) {
-      const panSpeed = (CAMERA_CONFIG.PAN_SPEED / cam.zoom) * deltaTime;
-      if (this.panKeys.up.isDown)    cam.scrollY -= panSpeed;
-      if (this.panKeys.down.isDown)  cam.scrollY += panSpeed;
-      if (this.panKeys.left.isDown)  cam.scrollX -= panSpeed;
-      if (this.panKeys.right.isDown) cam.scrollX += panSpeed;
-    }
+    // Update camera panning (WASD/arrows + touch flick inertia)
+    this.cameraController.update(deltaTime);
+
+    // Update world border stroke width if zoom changed significantly
+    this.drawWorldBorder(this.world.width, this.world.height);
 
     // Update simulation (includes pheromone decay)
     this.simulationSystem.update(deltaTime);
@@ -253,41 +184,82 @@ export class MainScene extends Phaser.Scene {
     // Update colony metrics UI
     this.updateMetricsUI();
 
-    // Test: Deposit pheromones where mouse is held (temporary test code)
-    this.handleTestPheromoneDeposition();
+    // Handle pheromone deposition (active paint tool or desktop right/middle click)
+    this.handlePheromoneDeposition();
+  }
+
+  private togglePheromones(): void {
+    this.pheromoneRenderer.toggle();
+    this.hudController.setPheromoneActive(this.pheromoneRenderer.isVisible());
+  }
+
+  private toggleTraits(): void {
+    this.traitOverlayEnabled = !this.traitOverlayEnabled;
+    this.hudController.setTraitActive(this.traitOverlayEnabled);
+  }
+
+  private cycleTool(): void {
+    const nextIndex = (TOOL_ORDER.indexOf(this.activeTool) + 1) % TOOL_ORDER.length;
+    this.activeTool = TOOL_ORDER[nextIndex];
+    this.hudController.setTool(this.activeTool);
+
+    // Automatically turn on pheromone overlay when picking a pheromone brush so strokes are visible
+    if (this.activeTool !== 'pan' && !this.pheromoneRenderer.isVisible()) {
+      this.pheromoneRenderer.setVisible(true);
+      this.hudController.setPheromoneActive(true);
+    }
+  }
+
+  private centerOnColony(zoom?: number): void {
+    const colony = this.world.getColonies()[0];
+    const targetX = colony ? colony.x : this.world.width / 2;
+    const targetY = colony ? colony.y : this.world.height / 2;
+    this.cameraController.centerOn(targetX, targetY, zoom);
+  }
+
+  private drawWorldBorder(worldWidth: number, worldHeight: number): void {
+    const zoom = Math.max(this.cameras.main.zoom, 0.001);
+    const strokeWidth = Math.max(4, 2 / zoom);
+    this.worldBorderGraphics.clear();
+    this.worldBorderGraphics.lineStyle(strokeWidth, 0xffffff, 0.25);
+    this.worldBorderGraphics.strokeRect(0, 0, worldWidth, worldHeight);
   }
 
   /**
-   * Update overlay status text
-   * Shows both pheromone and trait visualization status
+   * Handle manual pheromone deposition:
+   * - When a pheromone brush tool (Food/Nest/Danger) is active on the HUD, 1-finger drag / left-click paints
+   * - On desktop, right-click (NEST) and middle-click (DANGER) continue to work directly
+   * - Never paints during a 2-finger pinch or while pressing a HUD button
    */
-  private updatePheromoneOverlayText(): void {
-    const pheromoneStatus = this.pheromoneRenderer.isVisible() ? 'ON' : 'OFF';
-    const traitStatus = this.traitOverlayEnabled ? 'ON' : 'OFF';
-    this.pheromoneOverlayText.setText(
-      `Press P to toggle pheromone overlay (${pheromoneStatus}) | Press Y to toggle trait visualization (${traitStatus})`
-    );
-  }
+  private handlePheromoneDeposition(): void {
+    if (this.cameraController.isPinching()) {
+      return;
+    }
 
-  /**
-   * Temporary test code for manual pheromone deposition
-   * Left click: deposit FOOD pheromone
-   * Right click: deposit NEST pheromone
-   * Middle click: deposit DANGER pheromone
-   */
-  private handleTestPheromoneDeposition(): void {
     const pointer = this.input.activePointer;
-    
-    if (pointer.leftButtonDown()) {
-      this.world.pheromoneGrid.deposit(pointer.worldX, pointer.worldY, PheromoneType.FOOD, 0.5);
+    if (!pointer.isDown || !this.cameraController.isWorldPointer(pointer.id)) {
+      return;
     }
-    
-    if (pointer.rightButtonDown()) {
-      this.world.pheromoneGrid.deposit(pointer.worldX, pointer.worldY, PheromoneType.NEST, 0.5);
+
+    const worldPos = this.cameraController.screenToWorld(pointer.x, pointer.y);
+
+    if (this.activeTool !== 'pan' && (pointer.wasTouch || pointer.leftButtonDown())) {
+      const toolTypeMap: Record<Exclude<InteractionTool, 'pan'>, PheromoneType> = {
+        food: PheromoneType.FOOD,
+        nest: PheromoneType.NEST,
+        danger: PheromoneType.DANGER,
+      };
+      this.world.pheromoneGrid.deposit(worldPos.x, worldPos.y, toolTypeMap[this.activeTool], 0.5);
+      return;
     }
-    
-    if (pointer.middleButtonDown()) {
-      this.world.pheromoneGrid.deposit(pointer.worldX, pointer.worldY, PheromoneType.DANGER, 0.5);
+
+    if (!pointer.wasTouch) {
+      if (pointer.rightButtonDown()) {
+        this.world.pheromoneGrid.deposit(worldPos.x, worldPos.y, PheromoneType.NEST, 0.5);
+      }
+      if (pointer.middleButtonDown()) {
+        this.world.pheromoneGrid.deposit(worldPos.x, worldPos.y, PheromoneType.DANGER, 0.5);
+      }
     }
   }
 
@@ -296,15 +268,12 @@ export class MainScene extends Phaser.Scene {
    */
   private generateLegendText(): string {
     const colors = this.currentTheme.antColors;
-    
-    // Helper to get color name from hex value
+
     const getColorName = (hex: number): string => {
-      // Convert to RGB for color identification
       const r = (hex >> 16) & 0xff;
       const g = (hex >> 8) & 0xff;
       const b = hex & 0xff;
-      
-      // Simple color naming based on dominant channel
+
       if (r < 80 && g < 80 && b < 80) return 'Dark Gray';
       if (r > 200 && g > 200 && b > 200) return 'White';
       if (Math.abs(r - g) < 30 && Math.abs(g - b) < 30) {
@@ -323,12 +292,12 @@ export class MainScene extends Phaser.Scene {
       if (g > 150 && b > 150) return 'Cyan';
       return 'Gray';
     };
-    
+
     const idleColor = getColorName(colors.idle);
     const wanderingColor = getColorName(colors.wandering);
     const foragingColor = getColorName(colors.foraging);
     const returningColor = getColorName(colors.returning);
-    
+
     return `Colors: ${idleColor}=Idle, ${wanderingColor}=Wandering, ${foragingColor}=Foraging, ${returningColor}=Returning`;
   }
 
@@ -364,7 +333,6 @@ export class MainScene extends Phaser.Scene {
    * Update debug UI showing state distribution
    */
   private updateDebugUI(ants: Ant[]): void {
-    // Count ants in each state
     const stateCounts = {
       [AntState.IDLE]: 0,
       [AntState.WANDERING]: 0,
@@ -376,7 +344,6 @@ export class MainScene extends Phaser.Scene {
       stateCounts[ant.state as keyof typeof stateCounts]++;
     }
 
-    // Format debug text
     const debugInfo = [
       `Total: ${ants.length}`,
       `Idle: ${stateCounts[AntState.IDLE]}`,
@@ -385,7 +352,7 @@ export class MainScene extends Phaser.Scene {
       `Returning: ${stateCounts[AntState.RETURNING]}`,
     ].join(' | ');
 
-    this.debugText.setText(debugInfo);
+    this.hudController.setDebugText(debugInfo);
   }
 
   /**
@@ -407,47 +374,55 @@ export class MainScene extends Phaser.Scene {
       `Status: ${healthStatus}`,
     ].join(' | ');
 
-    this.metricsText.setText(metricsInfo);
+    this.hudController.setMetricsText(metricsInfo);
   }
 
   /**
-   * Scatter obstacles randomly across the full map.
-   * Avoids spawning on top of the colony (world center) or each other.
+   * Place a few nearby obstacles around the colony (matching original local feel)
+   * plus scatter obstacles randomly across the full 100× map.
    */
   private addTestObstacles(): void {
-    const OBSTACLE_COUNT = 60;
+    const LOCAL_OBSTACLE_COUNT = 5;
+    const WORLD_OBSTACLE_COUNT = 60;
     const MIN_RADIUS = 20;
     const MAX_RADIUS = 60;
     const cx = this.world.width / 2;
     const cy = this.world.height / 2;
-    // Keep obstacles away from the colony entrance
-    const COLONY_CLEAR_RADIUS = 200;
+    const COLONY_CLEAR_RADIUS = 180;
 
     const placed: Obstacle[] = [];
 
-    for (let attempts = 0; placed.length < OBSTACLE_COUNT && attempts < OBSTACLE_COUNT * 10; attempts++) {
-      const r = MIN_RADIUS + Math.random() * (MAX_RADIUS - MIN_RADIUS);
-      const x = r + Math.random() * (this.world.width - r * 2);
-      const y = r + Math.random() * (this.world.height - r * 2);
-
-      // Skip if too close to colony
-      const dColony = Math.hypot(x - cx, y - cy);
-      if (dColony < COLONY_CLEAR_RADIUS + r) continue;
-
-      // Skip if overlapping an already-placed obstacle
-      let overlaps = false;
+    const tryPlace = (x: number, y: number, r: number): boolean => {
+      if (Math.hypot(x - cx, y - cy) < COLONY_CLEAR_RADIUS + r) return false;
       for (const existing of placed) {
-        const d = Math.hypot(x - existing.x, y - existing.y);
-        if (d < r + existing.radius + 10) {
-          overlaps = true;
-          break;
+        if (Math.hypot(x - existing.x, y - existing.y) < r + existing.radius + 10) {
+          return false;
         }
       }
-      if (overlaps) continue;
-
       const obstacle = new Obstacle(x, y, r);
       placed.push(obstacle);
       this.world.addObstacle(obstacle);
+      return true;
+    };
+
+    // Place a handful of local obstacles within initial camera view around the colony
+    let localPlaced = 0;
+    for (let attempts = 0; localPlaced < LOCAL_OBSTACLE_COUNT && attempts < 100; attempts++) {
+      const r = 25 + Math.random() * 20;
+      const angle = Math.random() * Math.PI * 2;
+      const dist = COLONY_CLEAR_RADIUS + r + Math.random() * 420;
+      if (tryPlace(cx + Math.cos(angle) * dist, cy + Math.sin(angle) * dist, r)) {
+        localPlaced++;
+      }
+    }
+
+    // Scatter additional obstacles across the full 100× map
+    const targetTotal = placed.length + WORLD_OBSTACLE_COUNT;
+    for (let attempts = 0; placed.length < targetTotal && attempts < WORLD_OBSTACLE_COUNT * 10; attempts++) {
+      const r = MIN_RADIUS + Math.random() * (MAX_RADIUS - MIN_RADIUS);
+      const x = r + Math.random() * (this.world.width - r * 2);
+      const y = r + Math.random() * (this.world.height - r * 2);
+      tryPlace(x, y, r);
     }
   }
 
@@ -455,23 +430,31 @@ export class MainScene extends Phaser.Scene {
    * Return to menu scene
    */
   private returnToMenu(): void {
-    this.shutdown();
     this.scene.start('MenuScene');
   }
 
-  shutdown(): void {
-    // Remove wheel listener to prevent accumulation if scene restarts
-    if (this.wheelHandler) {
-      this.input.off('wheel', this.wheelHandler);
+  private cleanup(): void {
+    if (this.isCleanedUp) return;
+    this.isCleanedUp = true;
+
+    if (this.input.keyboard) {
+      if (this.handleKeyP) this.input.keyboard.off('keydown-P', this.handleKeyP);
+      if (this.handleKeyY) this.input.keyboard.off('keydown-Y', this.handleKeyY);
+      if (this.handleKeyT) this.input.keyboard.off('keydown-T', this.handleKeyT);
+      if (this.handleKeyR) this.input.keyboard.off('keydown-R', this.handleKeyR);
     }
-    // Remove the HUD camera
-    if (this.hudCamera) {
-      this.cameras.remove(this.hudCamera);
+
+    if (this.handleResize) {
+      this.scale.off('resize', this.handleResize);
     }
-    // Clean up renderer resources
-    this.antRenderer.destroy();
-    this.colonyRenderer.destroy();
-    this.obstacleRenderer.destroy();
-    this.pheromoneRenderer.destroy();
+
+    this.cameraController?.destroy();
+    this.hudController?.destroy();
+    this.worldBorderGraphics?.destroy();
+    this.antRenderer?.destroy();
+    this.colonyRenderer?.destroy();
+    this.obstacleRenderer?.destroy();
+    this.pheromoneRenderer?.destroy();
+    this.foodSourceRenderer?.destroy();
   }
 }
