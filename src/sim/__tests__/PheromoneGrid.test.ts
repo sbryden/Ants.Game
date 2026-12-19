@@ -75,4 +75,20 @@ describe('PheromoneGrid', () => {
 
     expect(direction).toBe(0);
   });
+
+  it('supports sparse 100x expanded worlds without dense memory allocation', () => {
+    const grid = new PheromoneGrid(102400, 76800, 10);
+    expect(grid.getGridWidth()).toBe(10240);
+    expect(grid.getGridHeight()).toBe(7680);
+
+    grid.deposit(51200, 38400, PheromoneType.FOOD, 1.5);
+    expect(grid.sample(51200, 38400, PheromoneType.FOOD)).toBeCloseTo(1.5);
+    expect(grid.getActiveCells(PheromoneType.FOOD)?.size).toBe(1);
+
+    grid.diffuse(PheromoneType.FOOD, 0.5);
+    expect(grid.getActiveCells(PheromoneType.FOOD)?.size).toBe(5);
+
+    grid.decay(200, 0.5, PheromoneType.FOOD);
+    expect(grid.getActiveCells(PheromoneType.FOOD)?.size).toBe(0);
+  });
 });

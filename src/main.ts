@@ -15,16 +15,17 @@ const startup = parseStartupParams(window.location.search);
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
-  width: PHASER_CONFIG.CANVAS_WIDTH,
-  height: PHASER_CONFIG.CANVAS_HEIGHT,
+  width: window.innerWidth || PHASER_CONFIG.CANVAS_WIDTH,
+  height: window.innerHeight || PHASER_CONFIG.CANVAS_HEIGHT,
   parent: 'game-container',
   backgroundColor: PHASER_CONFIG.BACKGROUND_COLOR,
   scene: [],
   input: {
+    // Support simultaneous multi-touch (required for 2-finger pinch-to-zoom on iPad)
     activePointers: 3,
   },
   scale: {
-    mode: Phaser.Scale.FIT,
+    mode: Phaser.Scale.RESIZE,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
 };

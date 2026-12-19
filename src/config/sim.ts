@@ -12,6 +12,39 @@ export const WORLD_CONFIG = {
    * Affects initial colony population
    */
   INITIAL_ANT_COUNT: 40,
+
+  /**
+   * World width in pixels (100x canvas width for large exploration space)
+   * Zoom and pan allow navigation of the full world
+   */
+  WORLD_WIDTH: 102400,
+
+  /**
+   * World height in pixels (100x canvas height for large exploration space)
+   * Zoom and pan allow navigation of the full world
+   */
+  WORLD_HEIGHT: 76800,
+
+  /**
+   * World dimensions above which expanded-world starter food/obstacle placement applies
+   */
+  EXPANDED_WORLD_THRESHOLD_WIDTH: 1600,
+  EXPANDED_WORLD_THRESHOLD_HEIGHT: 1200,
+
+  /**
+   * Deterministic obstacle placement parameters for expanded maps
+   */
+  OBSTACLES: {
+    LOCAL_COUNT: 5,
+    WORLD_COUNT: 60,
+    LOCAL_MIN_RADIUS: 25,
+    LOCAL_MAX_RADIUS: 45,
+    LOCAL_SPREAD_RADIUS: 420,
+    MIN_RADIUS: 20,
+    MAX_RADIUS: 60,
+    COLONY_CLEAR_RADIUS: 180,
+    MIN_SPACING: 10,
+  },
 } as const;
 
 /**
@@ -193,9 +226,10 @@ export const PERCEPTION_CONFIG = {
 export const PHEROMONE_CONFIG = {
   /**
    * Grid cell size in pixels
-   * 1 = one pheromone unit per pixel (highest resolution)
+   * 10px cells provide fine-grained trail resolution across the 100× world;
+   * PheromoneGrid uses sparse storage so only active trail cells consume memory.
    */
-  GRID_CELL_SIZE: 1,
+  GRID_CELL_SIZE: 10,
 
   /**
    * Decay rate per second for Food pheromone (0-1)
@@ -308,7 +342,7 @@ export const PHEROMONE_BEHAVIOR_CONFIG = {
    * Distance in pixels to sample pheromones in each of 8 directions
    * Larger = ants sense further but less precisely (requires more computation)
    * Smaller = ants only sense nearby pheromones (more localized)
-   * Increased to 80 to help wandering ants detect trails from further away
+   * 80px samples 8 cells ahead at GRID_CELL_SIZE = 10
    */
   SAMPLE_DISTANCE: 80,
 
@@ -382,6 +416,21 @@ export const FOOD_CONFIG = {
    * Used to ensure food sources don't spawn too close to obstacles or colonies
    */
   SPAWN_BUFFER_DISTANCE: 15,
+
+  /**
+   * Standard initial food source count for compact arenas
+   */
+  DEFAULT_INITIAL_COUNT: 2,
+
+  /**
+   * Expanded-world initial and near-colony food placement parameters
+   */
+  EXPANDED_STARTER_NEAR_COUNT: 3,
+  EXPANDED_STARTER_FAR_COUNT: 12,
+  NEAR_COLONY_MIN_RADIUS: 180,
+  NEAR_COLONY_MAX_RADIUS: 550,
+  NEAR_COLONY_RESPAWN_MAX_RADIUS: 700,
+  NEAR_COLONY_RESPAWN_THRESHOLD: 1200,
 } as const;
 
 /**

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { FOOD_CONFIG } from '../../config/sim';
 import { AntState } from '../../sim/AntState';
+import { Obstacle } from '../../sim/Obstacle';
 import { World } from '../../sim/World';
 import { SimulationSystem } from '../SimulationSystem';
 
@@ -86,6 +88,72 @@ describe('SimulationSystem', () => {
       expect(ant.x).toBeLessThanOrEqual(world.width);
       expect(ant.y).toBeGreaterThanOrEqual(0);
       expect(ant.y).toBeLessThanOrEqual(world.height);
+    }
+  });
+
+  it('spawns deterministic near-colony food within annulus and avoids obstacles', () => {
+    const createRun = () => {
+      const world = new World(102400, 76800, 123);
+      const colony = world.createColony(51200, 38400);
+      world.addObstacle(new Obstacle(51450, 38400, 50));
+      const spawned = world.spawnFoodSourceNear(colony.x, colony.y, 180, 550);
+      return { world, colony, spawned };
+    };
+
+    const runA = createRun();
+    const runB = createRun();
+
+    expect(runA.spawned).not.toBeNull();
+    expect(runA.spawned?.x).toBe(runB.spawned?.x);
+    expect(runA.spawned?.y).toBe(runB.spawned?.y);
+
+    if (runA.spawned) {
+      const dist = Math.hypot(runA.spawned.x - runA.colony.x, runA.spawned.y - runA.colony.y);
+      expect(dist).toBeGreaterThanOrEqual(180 - 1e-6);
+      expect(dist).toBeLessThanOrEqual(550 + 1e-6);
+
+      const distToObstacle = Math.hypot(runA.spawned.x - 51450, runA.spawned.y - 38400);
+      expect(distToObstacle).toBeGreaterThanOrEqual(
+        50 + FOOD_CONFIG.SOURCE_RADIUS + FOOD_CONFIG.SPAWN_BUFFER_DISTANCE
+      );
+    }
+  });
+
+  it('seeds starter near-colony and far food on expanded worlds and respawns depleted local food nearby', () => {
+    const world = new World(102400, 76800, 42);
+    const sim = new SimulationSystem(world);
+    sim.initializeWorld(10);
+
+    const colony = world.getColonies()[0];
+    expect(colony).toBeDefined();
+    expect(world.foodSources.length).toBe(
+      FOOD_CONFIG.EXPANDED_STARTER_NEAR_COUNT + FOOD_CONFIG.EXPANDED_STARTER_FAR_COUNT
+    );
+
+    if (!colony) return;
+    const nearSources = world.foodSources.filter(
+      (f) =>
+        Math.hypot(f.x - colony.x, f.y - colony.y) <=
+        FOOD_CONFIG.NEAR_COLONY_RESPAWN_THRESHOLD
+    );
+    expect(nearSources.length).toBeGreaterThanOrEqual(FOOD_CONFIG.EXPANDED_STARTER_NEAR_COUNT);
+
+    // Deplete a near-colony food source and verify replacement spawns near the colony
+    const target = nearSources[0];
+    expect(target).toBeDefined();
+    if (!target) return;
+    target.foodAmount = 0;
+
+    sim.tick(1 / 60);
+
+    expect(world.foodSources.length).toBe(
+      FOOD_CONFIG.EXPANDED_STARTER_NEAR_COUNT + FOOD_CONFIG.EXPANDED_STARTER_FAR_COUNT
+    );
+    const newest = world.foodSources[world.foodSources.length - 1];
+    expect(newest).toBeDefined();
+    if (newest) {
+      const dist = Math.hypot(newest.x - colony.x, newest.y - colony.y);
+      expect(dist).toBeLessThanOrEqual(FOOD_CONFIG.NEAR_COLONY_RESPAWN_MAX_RADIUS + 1e-6);
     }
   });
 });

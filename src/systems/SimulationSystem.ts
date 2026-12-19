@@ -77,11 +77,29 @@ export class SimulationSystem {
     this.pheromoneSystem.update(deltaTime);
 
     // Respawn depleted food sources
+    const isExpandedWorld =
+      this.world.width > WORLD_CONFIG.EXPANDED_WORLD_THRESHOLD_WIDTH ||
+      this.world.height > WORLD_CONFIG.EXPANDED_WORLD_THRESHOLD_HEIGHT;
     for (let i = this.world.foodSources.length - 1; i >= 0; i--) {
       const foodSource = this.world.foodSources[i];
       if (foodSource?.isDepleted()) {
         this.world.foodSources.splice(i, 1);
-        this.world.spawnFoodSource();
+        const homeColony = colonies[0];
+        if (
+          isExpandedWorld &&
+          homeColony &&
+          Math.hypot(foodSource.x - homeColony.x, foodSource.y - homeColony.y) <=
+            FOOD_CONFIG.NEAR_COLONY_RESPAWN_THRESHOLD
+        ) {
+          this.world.spawnFoodSourceNear(
+            homeColony.x,
+            homeColony.y,
+            FOOD_CONFIG.NEAR_COLONY_MIN_RADIUS,
+            FOOD_CONFIG.NEAR_COLONY_RESPAWN_MAX_RADIUS
+          );
+        } else {
+          this.world.spawnFoodSource();
+        }
       }
     }
 
@@ -207,7 +225,29 @@ export class SimulationSystem {
       applyRandomWander(ant, baseMovement, this.world.rng);
     }
 
-    this.world.spawnFoodSource();
-    this.world.spawnFoodSource();
+    if (
+      this.world.width > WORLD_CONFIG.EXPANDED_WORLD_THRESHOLD_WIDTH ||
+      this.world.height > WORLD_CONFIG.EXPANDED_WORLD_THRESHOLD_HEIGHT
+    ) {
+      // Spawn starter food sources near the colony so ant foraging and pheromone
+      // trails work right away just like in the original play area
+      for (let i = 0; i < FOOD_CONFIG.EXPANDED_STARTER_NEAR_COUNT; i++) {
+        this.world.spawnFoodSourceNear(
+          colony.x,
+          colony.y,
+          FOOD_CONFIG.NEAR_COLONY_MIN_RADIUS,
+          FOOD_CONFIG.NEAR_COLONY_MAX_RADIUS
+        );
+      }
+
+      // Spawn additional food sources across the expanded 100× world
+      for (let i = 0; i < FOOD_CONFIG.EXPANDED_STARTER_FAR_COUNT; i++) {
+        this.world.spawnFoodSource();
+      }
+    } else {
+      for (let i = 0; i < FOOD_CONFIG.DEFAULT_INITIAL_COUNT; i++) {
+        this.world.spawnFoodSource();
+      }
+    }
   }
 }

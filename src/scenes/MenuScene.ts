@@ -23,8 +23,11 @@ export class MenuScene extends Phaser.Scene {
   private colonyRenderer!: ColonyRenderer;
 
   // UI elements
+  private titleText!: Phaser.GameObjects.Text;
+  private taglineText!: Phaser.GameObjects.Text;
   private startButton!: Phaser.GameObjects.Container;
   private configButton!: Phaser.GameObjects.Text;
+  private textResolution: number = 1;
 
   // Configuration panel
   private configPanel!: Phaser.GameObjects.Container;
@@ -46,6 +49,13 @@ export class MenuScene extends Phaser.Scene {
   private sliderValueText!: Phaser.GameObjects.Text;
   private isShutDown: boolean = false;
 
+  // Bound listeners for deterministic cleanup
+  private handleKeyEsc?: () => void;
+  private handleKeyEnter?: () => void;
+  private handleResize?: (gameSize: Phaser.Structs.Size) => void;
+  private handlePointerMove?: (pointer: Phaser.Input.Pointer) => void;
+  private handlePointerUp?: () => void;
+
   constructor() {
     super({ key: 'MenuScene' });
   }
@@ -56,6 +66,7 @@ export class MenuScene extends Phaser.Scene {
     this.isConfigOpen = false;
     this.isDraggingSlider = false;
     this.themeDots.clear();
+    this.textResolution = Math.min(window.devicePixelRatio || 1, 2);
 
     const theme = THEME_CONFIG[this.selectedTheme];
 
@@ -71,10 +82,39 @@ export class MenuScene extends Phaser.Scene {
     // Create configuration panel (hidden initially)
     this.createConfigPanel();
 
+    // Lay out elements for current viewport dimensions
+    this.layoutUI(this.scale.width, this.scale.height);
+
     // Set up keyboard shortcuts
     this.setupKeyboardShortcuts();
 
-    // Ensure Phaser disposes renderers and keyboard listeners on scene transition or destroy
+    // Release slider drag even if finger slides off track before lifting
+    this.handlePointerUp = () => {
+      if (this.isDraggingSlider) {
+        this.isDraggingSlider = false;
+        this.sliderHandle?.setFillStyle(MENU_CONFIG.SLIDER.HANDLE_COLOR);
+      }
+    };
+    this.input.on('pointerup', this.handlePointerUp);
+    this.input.on('pointerupoutside', this.handlePointerUp);
+
+    // Keep menu centered and scaled when iPad rotates or Split View resizes
+    this.handleResize = (gameSize: Phaser.Structs.Size) => {
+      const width = gameSize.width;
+      const height = gameSize.height;
+      this.cameras.main.setViewport(0, 0, width, height);
+      this.world.width = width;
+      this.world.height = height;
+      const colony = this.world.getColonies()[0];
+      if (colony) {
+        colony.x = width / 2;
+        colony.y = height / 2;
+      }
+      this.layoutUI(width, height);
+    };
+    this.scale.on('resize', this.handleResize);
+
+    // Ensure Phaser disposes renderers and listeners on scene transition or destroy
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.shutdown, this);
     this.events.once(Phaser.Scenes.Events.DESTROY, this.shutdown, this);
   }
@@ -118,21 +158,23 @@ export class MenuScene extends Phaser.Scene {
     const theme = THEME_CONFIG[this.selectedTheme];
 
     // Title
-    this.add
+    this.titleText = this.add
       .text(centerX, MENU_CONFIG.TITLE.Y_POSITION, MENU_CONFIG.TITLE.TEXT, {
         fontSize: MENU_CONFIG.TITLE.FONT_SIZE,
         color: theme.uiColors.title,
         fontStyle: 'bold',
+        resolution: this.textResolution,
       })
       .setOrigin(0.5)
       .setDepth(MENU_CONFIG.DEPTHS.UI_BASE);
 
     // Tagline
-    this.add
+    this.taglineText = this.add
       .text(centerX, MENU_CONFIG.TAGLINE.Y_POSITION, MENU_CONFIG.TAGLINE.TEXT, {
         fontSize: MENU_CONFIG.TAGLINE.FONT_SIZE,
         color: theme.uiColors.text,
         fontStyle: 'italic',
+        resolution: this.textResolution,
       })
       .setOrigin(0.5)
       .setDepth(MENU_CONFIG.DEPTHS.UI_BASE);
@@ -140,12 +182,13 @@ export class MenuScene extends Phaser.Scene {
     // Start button
     this.createStartButton(centerX);
 
-    // Configuration button (padded for >= 44px touch target on iPad)
+    // Configuration button (padded for comfortable >= 44px iPad touch target)
     this.configButton = this.add
       .text(centerX, MENU_CONFIG.CONFIG_BUTTON.Y_POSITION, MENU_CONFIG.CONFIG_BUTTON.TEXT, {
         fontSize: MENU_CONFIG.CONFIG_BUTTON.FONT_SIZE,
         color: theme.uiColors.text,
-        padding: { x: 16, y: 12 },
+        padding: { x: 24, y: 14 },
+        resolution: this.textResolution,
       })
       .setOrigin(0.5)
       .setDepth(MENU_CONFIG.DEPTHS.UI_BASE)
@@ -162,6 +205,35 @@ export class MenuScene extends Phaser.Scene {
   }
 
   /**
+   * Position and scale menu UI cleanly for any viewport size or iPad orientation
+   */
+  private layoutUI(width: number, height: number): void {
+    const centerX = width / 2;
+    const centerY = height / 2;
+    const uiScale = Math.min(1, (width - 32) / 480, (height - 32) / 460);
+
+    this.titleText.setPosition(centerX, centerY - 135 * uiScale).setScale(uiScale);
+    this.taglineText.setPosition(centerX, centerY - 70 * uiScale).setScale(uiScale);
+    this.startButton.setPosition(centerX, centerY + 20 * uiScale).setScale(uiScale);
+    this.configButton.setPosition(centerX, centerY + 110 * uiScale).setScale(uiScale);
+
+    if (this.configOverlay) {
+      this.configOverlay.setSize(width, height);
+      this.configOverlay.setPosition(0, 0);
+      if (this.configOverlay.input?.hitArea instanceof Phaser.Geom.Rectangle) {
+        this.configOverlay.input.hitArea.setTo(0, 0, width, height);
+      }
+    }
+
+    if (this.configPanel) {
+      const panelCfg = MENU_CONFIG.CONFIG_PANEL;
+      const panelScale = Math.min(1, (width - 32) / panelCfg.WIDTH, (height - 32) / panelCfg.HEIGHT);
+      this.configPanel.setPosition(centerX, centerY);
+      this.configPanel.setScale(panelScale);
+    }
+  }
+
+  /**
    * Create start button with background and hover effect
    */
   private createStartButton(centerX: number): void {
@@ -173,6 +245,7 @@ export class MenuScene extends Phaser.Scene {
     // Measure text to size background
     const tempText = this.add.text(0, 0, config.TEXT, {
       fontSize: config.FONT_SIZE,
+      fontStyle: 'bold',
     });
     const textWidth = tempText.width;
     const textHeight = tempText.height;
@@ -180,8 +253,8 @@ export class MenuScene extends Phaser.Scene {
 
     // Button background
     const bgWidth = textWidth + config.PADDING.x * 2;
-    const bgHeight = textHeight + config.PADDING.y * 2;
-    
+    const bgHeight = Math.max(textHeight + config.PADDING.y * 2, 56);
+
     const background = this.add.rectangle(0, 0, bgWidth, bgHeight)
       .setStrokeStyle(config.BORDER_WIDTH, Phaser.Display.Color.HexStringToColor(config.BORDER_COLOR).color)
       .setFillStyle(Phaser.Display.Color.HexStringToColor(config.BACKGROUND_COLOR).color);
@@ -191,6 +264,7 @@ export class MenuScene extends Phaser.Scene {
       fontSize: config.FONT_SIZE,
       color: theme.uiColors.title,
       fontStyle: 'bold',
+      resolution: this.textResolution,
     }).setOrigin(0.5);
 
     this.startButton.add([background, buttonText]);
@@ -201,12 +275,10 @@ export class MenuScene extends Phaser.Scene {
     // Hover effects
     this.startButton.on('pointerover', () => {
       background.setFillStyle(Phaser.Display.Color.HexStringToColor(config.HOVER_COLOR).color);
-      this.startButton.setScale(1.05);
     });
 
     this.startButton.on('pointerout', () => {
       background.setFillStyle(Phaser.Display.Color.HexStringToColor(config.BACKGROUND_COLOR).color);
-      this.startButton.setScale(1);
     });
 
     this.startButton.on('pointerdown', () => {
@@ -231,7 +303,7 @@ export class MenuScene extends Phaser.Scene {
       .setVisible(false)
       .setInteractive()
       .on('pointerdown', () => {
-        // Click outside panel to close
+        // Tap outside panel to close
         this.toggleConfigPanel();
       });
 
@@ -246,22 +318,25 @@ export class MenuScene extends Phaser.Scene {
       .setInteractive();
 
     // Panel title
-    const panelTitle = this.add.text(0, -config.HEIGHT / 2 + 40, 'Configuration', {
-      fontSize: '32px',
+    const panelTitle = this.add.text(0, -config.HEIGHT / 2 + 36, 'Configuration', {
+      fontSize: '30px',
       color: theme.uiColors.title,
       fontStyle: 'bold',
+      resolution: this.textResolution,
     }).setOrigin(0.5);
 
     // Ant count section
-    const antCountLabel = this.add.text(-config.WIDTH / 2 + config.PADDING, -120, 'Starting Ants:', {
+    const antCountLabel = this.add.text(-config.WIDTH / 2 + config.PADDING, -135, 'Starting Ants:', {
       fontSize: '20px',
       color: theme.uiColors.text,
+      resolution: this.textResolution,
     }).setOrigin(0);
 
     // Theme selection section
-    const themeLabel = this.add.text(-config.WIDTH / 2 + config.PADDING, 20, 'Theme:', {
+    const themeLabel = this.add.text(-config.WIDTH / 2 + config.PADDING, -15, 'Theme:', {
       fontSize: '20px',
       color: theme.uiColors.text,
+      resolution: this.textResolution,
     }).setOrigin(0);
 
     // Add background and labels to panel FIRST (so they render behind interactive elements)
@@ -272,17 +347,16 @@ export class MenuScene extends Phaser.Scene {
       themeLabel,
     ]);
 
-    // Create slider (adds itself to panel)
-    this.createSlider(-config.WIDTH / 2 + config.PADDING, -80);
+    // Create touch-friendly slider (adds itself to panel)
+    this.createSlider(-config.WIDTH / 2 + config.PADDING, -85);
 
     // Create theme selector (adds itself to panel)
-    this.createThemeSelector(-config.WIDTH / 2 + config.PADDING, 60);
+    this.createThemeSelector(-config.WIDTH / 2 + config.PADDING + 12, 32);
 
     // Apply button (adds itself to panel)
     const applyBtn = this.createPanelButton('Apply', -80, 196);
     applyBtn.on('pointerdown', () => {
       this.toggleConfigPanel();
-      // Config is already updated, no need to do anything else
     });
 
     // Cancel button (adds itself to panel)
@@ -298,41 +372,23 @@ export class MenuScene extends Phaser.Scene {
   }
 
   /**
-   * Create slider for ant count selection
+   * Create touch-friendly slider for ant count selection.
+   * Supports both tapping/dragging anywhere on the track and dragging the handle.
    */
   private createSlider(x: number, y: number): void {
     const config = MENU_CONFIG.SLIDER;
     const theme = THEME_CONFIG[this.selectedTheme];
-    
-    // Slider track
-    const track = this.add.rectangle(x, y, config.WIDTH, config.HEIGHT, config.TRACK_COLOR)
+    const trackWidth = config.WIDTH - 40; // Keep room for numeric value label inside panel
+
+    // Slider track visual
+    const track = this.add.rectangle(x, y, trackWidth, config.HEIGHT, config.TRACK_COLOR)
       .setOrigin(0, 0.5);
 
-    // Touch-friendly track tap target (>= 44px tall) so iPad users can tap anywhere on the bar
-    const trackHitArea = this.add
-      .rectangle(x, y, config.WIDTH, 44, 0x000000, 0)
+    // Generous 48px-tall invisible hit area over the full track for effortless iPad touch
+    const trackHitArea = this.add.rectangle(x, y, trackWidth, 48, 0x000000, 0)
       .setOrigin(0, 0.5)
       .setInteractive({ useHandCursor: true });
 
-    const updateFromLocalX = (localX: number) => {
-      const minX = x;
-      const maxX = x + config.WIDTH;
-      const clampedX = Phaser.Math.Clamp(localX, minX, maxX);
-
-      this.sliderHandle.x = clampedX;
-
-      const normalizedValue = (clampedX - minX) / config.WIDTH;
-      const rawValue = 10 + normalizedValue * 90;
-      this.selectedAntCount = Math.round(rawValue / 5) * 5;
-
-      this.sliderValueText.setText(this.selectedAntCount.toString());
-    };
-
-    trackHitArea.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      const localX = pointer.x - this.configPanel.x;
-      updateFromLocalX(localX);
-    });
-    
     // Slider handle - enlarged visual radius (18px) and 48x48px touch hit circle
     this.sliderHandle = this.add.circle(x, y, config.HANDLE_RADIUS, config.HANDLE_COLOR) as Phaser.GameObjects.Arc;
     this.sliderHandle.setInteractive({
@@ -341,26 +397,69 @@ export class MenuScene extends Phaser.Scene {
       useHandCursor: true,
       draggable: true,
     });
-    
     // Value display
-    this.sliderValueText = this.add.text(x + config.WIDTH + 20, y, '40', {
+    this.sliderValueText = this.add.text(x + trackWidth + 16, y, '40', {
       fontSize: '24px',
       color: theme.uiColors.text,
       fontStyle: 'bold',
+      resolution: this.textResolution,
     }).setOrigin(0, 0.5);
 
     // Min/Max labels
-    const minLabel = this.add.text(x, y + 25, '10', {
+    const minLabel = this.add.text(x, y + 26, '10', {
       fontSize: '14px',
       color: theme.uiColors.textDim,
+      resolution: this.textResolution,
     }).setOrigin(0, 0);
 
-    const maxLabel = this.add.text(x + config.WIDTH, y + 25, '100', {
+    const maxLabel = this.add.text(x + trackWidth, y + 26, '100', {
       fontSize: '14px',
       color: theme.uiColors.textDim,
+      resolution: this.textResolution,
     }).setOrigin(1, 0);
 
-    // Handle hover
+    const applyPanelLocalX = (localX: number): void => {
+      const minX = x;
+      const maxX = x + trackWidth;
+      const clampedX = Phaser.Math.Clamp(localX, minX, maxX);
+
+      this.sliderHandle.x = clampedX;
+
+      // Calculate ant count (10-100, step 5)
+      const normalizedValue = (clampedX - minX) / trackWidth;
+      const rawValue = 10 + normalizedValue * 90;
+      this.selectedAntCount = Math.round(rawValue / 5) * 5;
+      this.sliderValueText.setText(this.selectedAntCount.toString());
+    };
+
+    const applyPointerToSlider = (pointer: Phaser.Input.Pointer): void => {
+      // Convert pointer screen X to configPanel local X (accounting for panel scale)
+      const panelScale = this.configPanel.scaleX || 1;
+      const localX = (pointer.x - this.configPanel.x) / panelScale;
+      applyPanelLocalX(localX);
+    };
+
+    // Track pointer moves scene-wide while dragging so vertical finger drift stays responsive
+    this.handlePointerMove = (pointer: Phaser.Input.Pointer) => {
+      if (this.isDraggingSlider && pointer.isDown) {
+        applyPointerToSlider(pointer);
+      }
+    };
+    this.input.on('pointermove', this.handlePointerMove);
+
+    // Tapping or dragging anywhere on the track updates the slider immediately
+    trackHitArea.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      this.isDraggingSlider = true;
+      this.sliderHandle.setFillStyle(config.HANDLE_HOVER_COLOR);
+      applyPointerToSlider(pointer);
+    });
+
+    trackHitArea.on('pointerup', () => {
+      this.isDraggingSlider = false;
+      this.sliderHandle.setFillStyle(config.HANDLE_COLOR);
+    });
+
+    // Handle hover & drag
     this.sliderHandle.on('pointerover', () => {
       this.sliderHandle.setFillStyle(config.HANDLE_HOVER_COLOR);
     });
@@ -371,14 +470,13 @@ export class MenuScene extends Phaser.Scene {
       }
     });
 
-    // Handle dragging
     this.sliderHandle.on('dragstart', () => {
       this.isDraggingSlider = true;
       this.sliderHandle.setFillStyle(config.HANDLE_HOVER_COLOR);
     });
 
     this.sliderHandle.on('drag', (_pointer: Phaser.Input.Pointer, dragX: number) => {
-      updateFromLocalX(dragX);
+      applyPanelLocalX(dragX);
     });
 
     this.sliderHandle.on('dragend', () => {
@@ -398,18 +496,18 @@ export class MenuScene extends Phaser.Scene {
    */
   private updateSliderPosition(): void {
     const config = MENU_CONFIG.SLIDER;
-    // Panel-relative X position for the start of the slider track
+    const trackWidth = config.WIDTH - 40;
     const sliderX = -MENU_CONFIG.CONFIG_PANEL.WIDTH / 2 + MENU_CONFIG.CONFIG_PANEL.PADDING;
-    
+
     const normalizedValue = (this.selectedAntCount - 10) / 90;
-    const handleX = sliderX + normalizedValue * config.WIDTH;
-    
+    const handleX = sliderX + normalizedValue * trackWidth;
+
     this.sliderHandle.x = handleX;
     this.sliderValueText.setText(this.selectedAntCount.toString());
   }
 
   /**
-   * Create theme selector radio buttons
+   * Create theme selector radio buttons with >=44px touch targets
    */
   private createThemeSelector(x: number, y: number): void {
     const theme = THEME_CONFIG[this.selectedTheme];
@@ -421,28 +519,28 @@ export class MenuScene extends Phaser.Scene {
       const yPos = y + index * spacing;
 
       // Radio button circle (outer ring only, no fill)
-      const radio = this.add.circle(x, yPos, 9)
+      const radio = this.add.circle(x, yPos, 10)
         .setStrokeStyle(2, Phaser.Display.Color.HexStringToColor(theme.uiColors.text).color)
         .setFillStyle(0x000000, 0);
 
       // Inner dot (if selected)
-      const dot = this.add.circle(x, yPos, 5, Phaser.Display.Color.HexStringToColor(theme.uiColors.title).color)
+      const dot = this.add.circle(x, yPos, 6, Phaser.Display.Color.HexStringToColor(theme.uiColors.title).color)
         .setVisible(themeId === this.selectedTheme);
 
       // Label
       const label = this.add.text(x + 22, yPos, themeData.name, {
         fontSize: '18px',
         color: theme.uiColors.text,
+        resolution: this.textResolution,
       }).setOrigin(0, 0.5);
 
-      // Make interactive (>= 44px tall touch target)
-      const hitArea = this.add.rectangle(x - 12, yPos, 240, spacing, 0x000000, 0)
+      // Make interactive (>= 44px tall touch target covering both radio circle and label)
+      const hitArea = this.add.rectangle(x - 16, yPos, 280, spacing, 0x000000, 0)
         .setOrigin(0, 0.5)
         .setInteractive({ useHandCursor: true });
 
       hitArea.on('pointerdown', () => {
         this.selectedTheme = themeId;
-        // Update all radio buttons
         this.updateThemeSelector();
       });
 
@@ -454,10 +552,7 @@ export class MenuScene extends Phaser.Scene {
         label.setStyle({ color: theme.uiColors.text });
       });
 
-      // Add in correct order: radio (back), dot (front), then non-visual elements
       this.configPanel.add([radio, dot, label, hitArea]);
-
-      // Store references for updating
       this.themeDots.set(themeId, dot);
     });
   }
@@ -466,20 +561,19 @@ export class MenuScene extends Phaser.Scene {
    * Update theme selector to show current selection
    */
   private updateThemeSelector(): void {
-    // Update each radio button dot based on selected theme
     this.themeDots.forEach((dot, themeId) => {
       dot.setVisible(themeId === this.selectedTheme);
     });
   }
 
   /**
-   * Create a button for the config panel
+   * Create a touch-friendly button for the config panel
    */
   private createPanelButton(text: string, x: number, y: number): Phaser.GameObjects.Container {
     const theme = THEME_CONFIG[this.selectedTheme];
     const button = this.add.container(x, y);
 
-    const bg = this.add.rectangle(0, 0, 120, 45)
+    const bg = this.add.rectangle(0, 0, 128, 48)
       .setStrokeStyle(2, Phaser.Display.Color.HexStringToColor(MENU_CONFIG.START_BUTTON.BORDER_COLOR).color)
       .setFillStyle(Phaser.Display.Color.HexStringToColor(MENU_CONFIG.START_BUTTON.BACKGROUND_COLOR).color);
 
@@ -487,10 +581,11 @@ export class MenuScene extends Phaser.Scene {
       fontSize: '20px',
       color: theme.uiColors.title,
       fontStyle: 'bold',
+      resolution: this.textResolution,
     }).setOrigin(0.5);
 
     button.add([bg, btnText]);
-    button.setSize(120, 45);
+    button.setSize(128, 48);
     button.setInteractive({ useHandCursor: true });
 
     button.on('pointerover', () => {
@@ -551,24 +646,26 @@ export class MenuScene extends Phaser.Scene {
    * Set up keyboard shortcuts
    */
   private setupKeyboardShortcuts(): void {
-    // ESC to close config panel and revert changes
-    this.input.keyboard?.on('keydown-ESC', () => {
+    if (!this.input.keyboard) return;
+
+    this.handleKeyEsc = () => {
       if (this.isConfigOpen) {
-        // Revert to previous values like Cancel button
         this.selectedAntCount = this.previousAntCount;
         this.selectedTheme = this.previousTheme;
         this.updateSliderPosition();
         this.updateThemeSelector();
         this.toggleConfigPanel();
       }
-    });
+    };
 
-    // ENTER to start simulation
-    this.input.keyboard?.on('keydown-ENTER', () => {
+    this.handleKeyEnter = () => {
       if (!this.isConfigOpen) {
         this.startSimulation();
       }
-    });
+    };
+
+    this.input.keyboard.on('keydown-ESC', this.handleKeyEsc);
+    this.input.keyboard.on('keydown-ENTER', this.handleKeyEnter);
   }
 
   /**
@@ -586,7 +683,7 @@ export class MenuScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     // Update background simulation
-    const deltaTime = delta / 1000;
+    const deltaTime = Math.min(delta / 1000, 0.1);
     this.simulationSystem.update(deltaTime);
 
     // Render background ants and colony
@@ -607,10 +704,22 @@ export class MenuScene extends Phaser.Scene {
       this.colonyRenderer.destroy();
     }
 
-    // Clean up keyboard event listeners
     if (this.input.keyboard) {
-      this.input.keyboard.off('keydown-ESC');
-      this.input.keyboard.off('keydown-ENTER');
+      if (this.handleKeyEsc) this.input.keyboard.off('keydown-ESC', this.handleKeyEsc);
+      if (this.handleKeyEnter) this.input.keyboard.off('keydown-ENTER', this.handleKeyEnter);
+    }
+
+    if (this.handlePointerMove) {
+      this.input.off('pointermove', this.handlePointerMove);
+    }
+
+    if (this.handlePointerUp) {
+      this.input.off('pointerup', this.handlePointerUp);
+      this.input.off('pointerupoutside', this.handlePointerUp);
+    }
+
+    if (this.handleResize) {
+      this.scale.off('resize', this.handleResize);
     }
   }
 }

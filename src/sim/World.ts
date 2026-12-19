@@ -181,6 +181,42 @@ export class World {
   }
 
   /**
+   * Spawn a new food source within an annulus [minRadius, maxRadius] around (centerX, centerY).
+   * Keeps starter food reachable by ants in the 100x expanded world while avoiding obstacles/colonies.
+   */
+  public spawnFoodSourceNear(
+    centerX: number,
+    centerY: number,
+    minRadius: number,
+    maxRadius: number
+  ): FoodSource | null {
+    const sourceRadius = FOOD_CONFIG.SOURCE_RADIUS;
+    const padding = FOOD_CONFIG.SPAWN_EDGE_PADDING;
+    const maxAttempts = FOOD_CONFIG.SPAWN_ATTEMPTS * 2;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const angle = this.rng() * Math.PI * 2;
+      const dist = minRadius + this.rng() * (maxRadius - minRadius);
+      const x = Math.max(padding, Math.min(this.width - padding, centerX + Math.cos(angle) * dist));
+      const y = Math.max(padding, Math.min(this.height - padding, centerY + Math.sin(angle) * dist));
+
+      if (this.isValidFoodSourceLocation(x, y, sourceRadius)) {
+        const foodSource = new FoodSource(
+          `food_${this.nextFoodSourceId++}`,
+          x,
+          y,
+          FOOD_CONFIG.INITIAL_FOOD_AMOUNT,
+          sourceRadius
+        );
+        this.foodSources.push(foodSource);
+        return foodSource;
+      }
+    }
+
+    return this.spawnFoodSource();
+  }
+
+  /**
    * Check if a location is valid for spawning a food source
    * Valid = not in obstacle, not in colony entrance
    */

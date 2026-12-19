@@ -74,16 +74,17 @@ describe('PheromoneSystem', () => {
   it('decays every tick and diffuses on DIFFUSION_UPDATE_INTERVAL', () => {
     const world = new World(40, 40, 1);
     const system = new PheromoneSystem(world);
+    const neighborX = 20 + PHEROMONE_CONFIG.GRID_CELL_SIZE;
     world.pheromoneGrid.deposit(20, 20, PheromoneType.FOOD, 2.0);
 
     // Before diffusion interval completes, neighbor remains 0
     for (let i = 0; i < PHEROMONE_CONFIG.DIFFUSION_UPDATE_INTERVAL - 1; i++) {
       system.update(1 / 60);
     }
-    expect(world.pheromoneGrid.sample(21, 20, PheromoneType.FOOD)).toBe(0);
+    expect(world.pheromoneGrid.sample(neighborX, 20, PheromoneType.FOOD)).toBe(0);
 
     // On interval tick, diffusion spreads pheromone to adjacent cell
     system.update(1 / 60);
-    expect(world.pheromoneGrid.sample(21, 20, PheromoneType.FOOD)).toBeGreaterThan(0);
+    expect(world.pheromoneGrid.sample(neighborX, 20, PheromoneType.FOOD)).toBeGreaterThan(0);
   });
 });
