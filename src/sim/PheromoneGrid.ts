@@ -1,5 +1,5 @@
 import { PheromoneType } from './PheromoneType';
-import { PHEROMONE_CONFIG } from '../config';
+import { PHEROMONE_CONFIG } from '../config/sim';
 
 /**
  * PheromoneGrid manages pheromone storage and operations.
@@ -9,8 +9,8 @@ import { PHEROMONE_CONFIG } from '../config';
  * Engine-agnostic - no Phaser imports.
  */
 export class PheromoneGrid {
-  private width: number;
-  private height: number;
+  private worldWidth: number;
+  private worldHeight: number;
   private cellSize: number;
   private gridWidth: number;
   private gridHeight: number;
@@ -29,8 +29,8 @@ export class PheromoneGrid {
    * @param cellSize Size of each grid cell in pixels
    */
   constructor(worldWidth: number, worldHeight: number, cellSize: number) {
-    this.width = worldWidth;
-    this.height = worldHeight;
+    this.worldWidth = worldWidth;
+    this.worldHeight = worldHeight;
     this.cellSize = cellSize;
 
     // Calculate grid dimensions (round up to cover entire world)
@@ -114,7 +114,7 @@ export class PheromoneGrid {
     if (!grid || grid.size === 0) return;
 
     // Calculate decay multiplier (exponential decay)
-    const decayMultiplier = Math.pow(1 - decayRate, deltaTime);
+    const decayMultiplier = (1 - decayRate) ** deltaTime;
 
     // Apply decay only to active cells
     for (const [index, value] of grid) {
@@ -151,11 +151,11 @@ export class PheromoneGrid {
   }
 
   public getWorldWidth(): number {
-    return this.width;
+    return this.worldWidth;
   }
 
   public getWorldHeight(): number {
-    return this.height;
+    return this.worldHeight;
   }
 
   /**

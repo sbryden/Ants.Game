@@ -7,7 +7,7 @@
 import { Ant } from '../Ant';
 import { FoodSource } from '../FoodSource';
 import { World } from '../World';
-import { FOOD_CONFIG, ANT_CARRY_CONFIG } from '../../config';
+import { FOOD_CONFIG, ANT_CARRY_CONFIG } from '../../config/sim';
 
 /**
  * Detect food sources within perception range
@@ -91,5 +91,5 @@ export function getClosestFoodSource(
   if (nearby.length === 0) return null;
 
   // Currently only one food source, so return it
-  return nearby[0];
+  return nearby[0] ?? null;
 }

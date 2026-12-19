@@ -1,3 +1,5 @@
+import { fallbackRandom, RandomFn } from '../prng';
+
 /**
  * Ant trait system - numeric profiles that influence behavior
  * All ants are workers, but they specialize over time through experience
@@ -64,10 +66,11 @@ export interface AntTraits {
  * Starts near baseline with small random variance
  * 
  * @param variance - Random variance to apply to baseline (default: 0.1)
+ * @param rng - Deterministic PRNG function
  * @returns New trait profile with slight random variation
  */
-export function initializeTraits(variance: number = 0.1): AntTraits {
-  const randomVariance = () => 1.0 + (Math.random() - 0.5) * 2 * variance;
+export function initializeTraits(variance: number = 0.1, rng: RandomFn = fallbackRandom): AntTraits {
+  const randomVariance = () => 1.0 + (rng() - 0.5) * 2 * variance;
 
   return {
     taskAffinity: {

@@ -6,6 +6,8 @@ export interface CameraControllerOptions {
   worldHeight: number;
   /** Returns true when a single pointer drag should pan the camera (false when painting). */
   isSinglePointerPanEnabled: () => boolean;
+  /** Optional check to block canvas pointer capture over HUD areas. */
+  isPointerBlocked?: (x: number, y: number) => boolean;
   /** Called whenever zoom or camera position changes (e.g. to refresh zoom indicator). */
   onCameraChange?: () => void;
 }
@@ -32,6 +34,7 @@ export class CameraController {
   private worldWidth: number;
   private worldHeight: number;
   private isSinglePointerPanEnabled: () => boolean;
+  private isPointerBlocked?: (x: number, y: number) => boolean;
   private onCameraChange?: () => void;
 
   // Active pointers currently controlling the world canvas (excludes HUD touches)
@@ -85,6 +88,7 @@ export class CameraController {
     this.worldWidth = options.worldWidth;
     this.worldHeight = options.worldHeight;
     this.isSinglePointerPanEnabled = options.isSinglePointerPanEnabled;
+    this.isPointerBlocked = options.isPointerBlocked;
     this.onCameraChange = options.onCameraChange;
 
     // Configure bounds and center on colony (world center)
@@ -350,7 +354,7 @@ export class CameraController {
     currentlyOver: Phaser.GameObjects.GameObject[]
   ): void {
     // Ignore touches/clicks that begin on HUD buttons
-    if (currentlyOver.length > 0) {
+    if (currentlyOver.length > 0 || this.isPointerBlocked?.(pointer.x, pointer.y)) {
       return;
     }
 

@@ -90,7 +90,8 @@ export class PheromoneRenderer {
       const normalizedStrength = Math.min(strength / PHEROMONE_CONFIG.MAX_STRENGTH, 1.0);
 
       // Use configured power curve for better visual perception
-      const opacity = Math.pow(normalizedStrength, PHEROMONE_CONFIG.VISUALIZATION_POWER) * PHEROMONE_CONFIG.MAX_OPACITY;
+      const opacity =
+        normalizedStrength ** PHEROMONE_CONFIG.VISUALIZATION_POWER * PHEROMONE_CONFIG.MAX_OPACITY;
 
       // Calculate pixel position
       const pixelX = x * cellSize - drawOffset;
@@ -107,7 +108,7 @@ export class PheromoneRenderer {
   public toggle(): void {
     this.visible = !this.visible;
     this.graphics.setVisible(this.visible);
-    
+
     if (!this.visible) {
       this.graphics.clear();
     }
@@ -119,7 +120,7 @@ export class PheromoneRenderer {
   public setVisible(visible: boolean): void {
     this.visible = visible;
     this.graphics.setVisible(visible);
-    
+
     if (!visible) {
       this.graphics.clear();
     }

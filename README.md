@@ -62,7 +62,7 @@ See [ROADMAP.md](ROADMAP.md) for the full development plan.
 
 ### Prerequisites
 
-- Node.js 18+ (LTS recommended)
+- Node.js 20+ (LTS recommended)
 - npm, yarn, or pnpm
 
 ### Installation
@@ -83,6 +83,9 @@ npm run dev
 
 ```bash
 npm run dev         # Start Vite dev server with HMR
+npm run check       # Run type-check, Biome lint/boundary check, Vitest, and build
+npm run test        # Run Vitest unit and determinism tests
+npm run sim:bench   # Run headless simulation soak & 500-ant performance benchmark
 npm run build       # Build for production
 npm run preview     # Preview production build
 npm run type-check  # Run TypeScript compiler check
@@ -96,11 +99,11 @@ npm run type-check  # Run TypeScript compiler check
 
 ## Contributing
 
-See [.github/copilot-instructions.md](.github/copilot-instructions.md) for architectural guidelines and code style conventions.
+See [AGENTS.md](AGENTS.md) for architectural invariants, verification commands, and workflow guidelines.
 
 ## License
 
-[MIT License](LICENSE)
+MIT License
 
 ## Inspiration
 

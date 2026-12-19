@@ -32,19 +32,29 @@ Simple individual rules create complex group behaviors:
 
 ```
 Ants.Game/
+├── .agents/
+│   ├── environment.json           # Cloud devbox bootstrap
+│   ├── hooks.json                 # Antigravity lifecycle hooks
+│   ├── review-rubric.md           # PR review criteria
+│   └── skills/                    # On-demand agent workflows
 ├── .github/
-│   ├── copilot-instructions.md   # AI coding assistant guidelines
-│   └── prompts/                   # Development planning documents
+│   ├── copilot-instructions.md    # Copilot guidelines (synced with AGENTS.md)
+│   └── workflows/                 # CI, PR previews, and GitHub Pages deploy
 ├── docs/
 │   ├── ARCHITECTURE.md            # This file
 │   └── BEHAVIOR.md                # Ant behavior and mechanics
+├── scripts/
+│   ├── pr-review-report.mjs       # Automated CI PR review dashboard formatter
+│   └── sim-bench.ts               # Headless simulation benchmark & telemetry
 ├── src/
-│   ├── sim/                       # Core simulation (engine-agnostic)
+│   ├── sim/                       # Core simulation (engine-agnostic, Vitest tests)
 │   ├── systems/                   # Game systems and update loops
 │   ├── render/                    # Phaser rendering layer
 │   ├── scenes/                    # Phaser scenes
 │   ├── types/                     # TypeScript type definitions
 │   └── main.ts                    # Application entry point
+├── AGENTS.md                      # Primary AI coding agent guidelines
+├── biome.json                     # Linting, formatting, and import boundary rules
 ├── index.html                     # Vite entry point
 ├── vite.config.ts                 # Vite configuration
 ├── tsconfig.json                  # TypeScript configuration
@@ -80,22 +90,25 @@ This project follows a **simulation-first architecture** with strict separation 
 Contains:
 - Entity data structures (`Ant`, `Colony`, `FoodSource`, `Obstacle`)
 - Pure behavior functions (movement, perception, state transitions)
+- Deterministic seeded PRNG (`prng.ts`)
 - Grid-based systems (`PheromoneGrid`, `World`)
+- Trait profiles and derived role labels (`traits/`)
 - Enums and state definitions
 
 Rules:
-- No `import ... from 'phaser'` allowed
+- No `import ... from 'phaser'` allowed (mechanically enforced by Biome)
 - All functions are pure or operate on explicit state
 - No rendering logic whatsoever
 
 ### `/systems` — Game Systems
 
-Orchestrates simulation updates and coordinates between sim and render layers.
+Orchestrates simulation updates and coordinates pure domain sub-systems.
 
 Contains:
-- `SimulationSystem` — Main update loop coordinator
-- Behavior composition and system integration
-- Configuration management
+- `SimulationSystem` — Thin deterministic tick orchestrator
+- `PheromoneSystem` — Grid decay/diffusion, state-based deposition, and zero-allocation trait-aware trail guidance
+- `MetabolismSystem` — Energy consumption, colony feeding, and speed scaling
+- `TraitEvolutionSystem` — Periodic trait specialization and decay
 
 ### `/render` — Rendering Layer
 
@@ -114,21 +127,21 @@ Rules:
 
 ### `/scenes` — Phaser Scenes
 
-Phaser lifecycle management and scene orchestration.
+Phaser lifecycle management, camera, input, touch HUD, and scene orchestration.
 
 Contains:
-- `MainScene` — Core gameplay scene
-- `MenuScene` — Entry point and configuration
-- Scene transitions and UI management
+- `MainScene` — Core gameplay scene, keyboard/touch parity, `window.__ANTS_DEBUG__`
+- `TouchHud` — Collapsible theme-aware iPad Touch HUD (`>= 44×44px` targets), diagnostics readout, and error toast
+- `MenuScene` — Entry point and configuration panel
+- `urlParams.ts` — Deterministic startup URL query flag parser
 
 ### `/types` — Shared Types
 
 TypeScript type definitions shared across layers.
 
 Contains:
-- Interfaces for configuration
-- Theme definitions
-- Shared enums when appropriate
+- Interfaces for configuration (`GameConfig`) and browser debug handles (`DebugHandle`)
+- Theme definitions (`Theme`)
 
 ## Data Flow
 
@@ -150,21 +163,12 @@ User Input → Scene
 
 ## Configuration System
 
-All tunable parameters live in `src/config.ts` and are grouped by concern:
+All tunable parameters live in domain modules under `src/config/` (re-exported via `src/config/index.ts`):
 
-- `WORLD_CONFIG` — World dimensions and boundaries
-- `ANT_CONFIG` — Ant physical properties
-- `MOVEMENT_CONFIG` — Movement speeds and physics
-- `COLONY_CONFIG` — Colony properties
-- `PERCEPTION_CONFIG` — Sensory range and detection
-- `BEHAVIOR_CONFIG` — State transition probabilities
-- `PHEROMONE_CONFIG` — Pheromone mechanics
-- `ENERGY_CONFIG` — Metabolism and hunger
-- `FOOD_CONFIG` — Food sources and gathering
-- `RENDER_CONFIG` — Visual settings
-- `THEME_CONFIG` — Color schemes
-- `SCENE_CONFIG` — UI layout
-- `MENU_CONFIG` — Menu system
+- `src/config/sim.ts` — Pure simulation constants (`WORLD_CONFIG`, `MOVEMENT_CONFIG`, `ENERGY_CONFIG`, `BEHAVIOR_CONFIG`, `COLONY_CONFIG`, `PERCEPTION_CONFIG`, `PHEROMONE_CONFIG`, `PHEROMONE_BEHAVIOR_CONFIG`, `FOOD_CONFIG`, `ANT_CARRY_CONFIG`, `TRAIT_CONFIG`) — imported directly by `src/sim/` and `src/systems/` (enforced by Biome)
+- `src/config/render.ts` — Canvas and renderer constants (`PHASER_CONFIG`, `ANT_RENDER_CONFIG`, `RENDER_CONFIG`, `COLONY_RENDER_CONFIG`, `FOOD_RENDER_CONFIG`)
+- `src/config/ui.ts` — HUD, touch targets, diagnostics, and menu layout (`SCENE_CONFIG`, `MENU_CONFIG`)
+- `src/config/themes.ts` — Color schemes (`THEME_CONFIG`: `default`, `highContrast`, `blackWhite`)
 
 Use `as const` for type safety and group constants logically.
 
@@ -200,12 +204,11 @@ Use `as const` for type safety and group constants logically.
 The architecture is designed for future expansion:
 
 ### Planned Extensions
-- Multiple colony support
-- Complex terrain and underground layers
+- Underground colony layers and digging (Phase 7)
+- Reproduction and brood lifecycle (Phase 8)
+- Multiple colony support and competition
 - Enhanced perception systems (vision, hearing)
-- Trait-based ant specialization
 - Combat and threat mechanics
-- Reproduction and lifecycle systems
 
 ### How to Extend
 
@@ -221,18 +224,16 @@ The architecture is designed for future expansion:
 3. Add configuration in `config.ts`
 
 **Adding New Rendering:**
-1. Create new renderer class extending Phaser.GameObjects
+1. Create a renderer class in `/render` using `Phaser.Graphics`
 2. Read from simulation state only
-3. Register in scene
-4. Add theme colors to `THEME_CONFIG`
+3. Register in scene and call `destroy()` during scene `shutdown()`
+4. Add theme colors to all themes in `THEME_CONFIG`
 
 ## Testing Strategy
 
-While formal tests are not yet implemented, the architecture supports:
+The simulation-first design enables fast headless verification in Node via **Vitest**:
 
-- **Unit tests** for pure simulation functions
-- **Integration tests** for systems
-- **Visual tests** for rendering
-- **Performance benchmarks** for optimization
-
-The simulation-first design makes testing easier by keeping game logic separate from Phaser.
+- **Unit tests** (`npm test`) for pure simulation functions (`PheromoneGrid`, `BehaviorStateMachine`, food harvesting, traits)
+- **Determinism & soak tests** verifying identical seeded trajectories and numerical stability
+- **Headless benchmarks** (`npm run sim:bench`) measuring colony balance and `ms/tick` performance at 500 ants
+- **Boundary enforcement** (`npm run lint`) ensuring `src/sim/` and `src/systems/` remain engine-agnostic

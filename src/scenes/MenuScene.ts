@@ -47,20 +47,21 @@ export class MenuScene extends Phaser.Scene {
   private sliderHandle!: Phaser.GameObjects.Arc;
   private isDraggingSlider: boolean = false;
   private sliderValueText!: Phaser.GameObjects.Text;
+  private isShutDown: boolean = false;
 
   // Bound listeners for deterministic cleanup
   private handleKeyEsc?: () => void;
   private handleKeyEnter?: () => void;
   private handleResize?: (gameSize: Phaser.Structs.Size) => void;
   private handlePointerUp?: () => void;
-  private isCleanedUp: boolean = false;
 
   constructor() {
     super({ key: 'MenuScene' });
   }
 
   create(): void {
-    this.isCleanedUp = false;
+    // Reset transient UI state on re-entry from MainScene
+    this.isShutDown = false;
     this.isConfigOpen = false;
     this.isDraggingSlider = false;
     this.themeDots.clear();
@@ -112,8 +113,9 @@ export class MenuScene extends Phaser.Scene {
     };
     this.scale.on('resize', this.handleResize);
 
-    // Ensure listeners and renderers are always released when leaving MenuScene
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanup, this);
+    // Ensure Phaser disposes renderers and listeners on scene transition or destroy
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.shutdown, this);
+    this.events.once(Phaser.Scenes.Events.DESTROY, this.shutdown, this);
   }
 
   /**
@@ -123,8 +125,8 @@ export class MenuScene extends Phaser.Scene {
     const worldWidth = this.scale.width;
     const worldHeight = this.scale.height;
 
-    // Create world and simulation
-    this.world = new World(worldWidth, worldHeight);
+    // Create world and simulation with fresh live seed
+    this.world = new World(worldWidth, worldHeight, Date.now() >>> 0);
     this.simulationSystem = new SimulationSystem(this.world);
 
     // Create colony at center
@@ -179,7 +181,7 @@ export class MenuScene extends Phaser.Scene {
     // Start button
     this.createStartButton(centerX);
 
-    // Configuration button (padded for comfortable >=44px iPad touch target)
+    // Configuration button (padded for comfortable >= 44px iPad touch target)
     this.configButton = this.add
       .text(centerX, MENU_CONFIG.CONFIG_BUTTON.Y_POSITION, MENU_CONFIG.CONFIG_BUTTON.TEXT, {
         fontSize: MENU_CONFIG.CONFIG_BUTTON.FONT_SIZE,
@@ -309,7 +311,7 @@ export class MenuScene extends Phaser.Scene {
     this.configPanel.setDepth(MENU_CONFIG.DEPTHS.CONFIG_PANEL);
     this.configPanel.setVisible(false);
 
-    // Panel background (interactive to block overlay tap-through)
+    // Panel background (interactive so taps inside modal don't fall through to overlay)
     const panelBg = this.add.rectangle(0, 0, config.WIDTH, config.HEIGHT, config.BACKGROUND_COLOR, config.BACKGROUND_ALPHA)
       .setStrokeStyle(config.BORDER_WIDTH, config.BORDER_COLOR)
       .setInteractive();
@@ -351,13 +353,13 @@ export class MenuScene extends Phaser.Scene {
     this.createThemeSelector(-config.WIDTH / 2 + config.PADDING + 12, 32);
 
     // Apply button (adds itself to panel)
-    const applyBtn = this.createPanelButton('Apply', -80, 180);
+    const applyBtn = this.createPanelButton('Apply', -80, 196);
     applyBtn.on('pointerdown', () => {
       this.toggleConfigPanel();
     });
 
     // Cancel button (adds itself to panel)
-    const cancelBtn = this.createPanelButton('Cancel', 80, 180);
+    const cancelBtn = this.createPanelButton('Cancel', 80, 196);
     cancelBtn.on('pointerdown', () => {
       // Revert to previous values
       this.selectedAntCount = this.previousAntCount;
@@ -386,15 +388,14 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0, 0.5)
       .setInteractive({ useHandCursor: true });
 
-    // Slider handle (larger visual + 48px circular touch hit area)
-    const handleRadius = Math.max(config.HANDLE_RADIUS, 16);
-    this.sliderHandle = this.add.circle(x, y, handleRadius, config.HANDLE_COLOR) as Phaser.GameObjects.Arc;
-    this.sliderHandle.setInteractive(
-      new Phaser.Geom.Circle(handleRadius, handleRadius, 24),
-      Phaser.Geom.Circle.Contains
-    );
-    this.input.setDraggable(this.sliderHandle);
-
+    // Slider handle - enlarged visual radius (18px) and 48x48px touch hit circle
+    this.sliderHandle = this.add.circle(x, y, config.HANDLE_RADIUS, config.HANDLE_COLOR) as Phaser.GameObjects.Arc;
+    this.sliderHandle.setInteractive({
+      hitArea: new Phaser.Geom.Circle(config.HANDLE_RADIUS, config.HANDLE_RADIUS, config.HIT_RADIUS),
+      hitAreaCallback: Phaser.Geom.Circle.Contains,
+      useHandCursor: true,
+      draggable: true,
+    });
     // Value display
     this.sliderValueText = this.add.text(x + trackWidth + 16, y, '40', {
       fontSize: '24px',
@@ -530,7 +531,7 @@ export class MenuScene extends Phaser.Scene {
         resolution: this.textResolution,
       }).setOrigin(0, 0.5);
 
-      // Generous 44px-tall interactive hit area covering both the radio circle and label
+      // Make interactive (>= 44px tall touch target covering both radio circle and label)
       const hitArea = this.add.rectangle(x - 16, yPos, 280, spacing, 0x000000, 0)
         .setOrigin(0, 0.5)
         .setInteractive({ useHandCursor: true });
@@ -687,12 +688,18 @@ export class MenuScene extends Phaser.Scene {
     this.antRenderer.render(this.world.getAllAnts());
   }
 
-  private cleanup(): void {
-    if (this.isCleanedUp) return;
-    this.isCleanedUp = true;
+  shutdown(): void {
+    if (this.isShutDown) return;
+    this.isShutDown = true;
+    this.events.off(Phaser.Scenes.Events.DESTROY, this.shutdown, this);
 
-    this.antRenderer?.destroy();
-    this.colonyRenderer?.destroy();
+    // Clean up resources idempotently (SHUTDOWN and DESTROY may both fire)
+    if (this.antRenderer) {
+      this.antRenderer.destroy();
+    }
+    if (this.colonyRenderer) {
+      this.colonyRenderer.destroy();
+    }
 
     if (this.input.keyboard) {
       if (this.handleKeyEsc) this.input.keyboard.off('keydown-ESC', this.handleKeyEsc);

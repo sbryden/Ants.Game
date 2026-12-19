@@ -3,7 +3,8 @@ import { Ant } from './Ant';
 import { Obstacle } from './Obstacle';
 import { FoodSource } from './FoodSource';
 import { PheromoneGrid } from './PheromoneGrid';
-import { PHEROMONE_CONFIG, FOOD_CONFIG, COLONY_CONFIG } from '../config';
+import { createSeededRandom, DEFAULT_SIM_SEED, RandomFn } from './prng';
+import { PHEROMONE_CONFIG, FOOD_CONFIG, COLONY_CONFIG } from '../config/sim';
 
 /**
  * World represents the entire simulation space
@@ -13,6 +14,8 @@ import { PHEROMONE_CONFIG, FOOD_CONFIG, COLONY_CONFIG } from '../config';
 export class World {
   public width: number;
   public height: number;
+  public readonly seed: number;
+  public readonly rng: RandomFn;
   public colonies: Colony[];
   public obstacles: Obstacle[];
   public pheromoneGrid: PheromoneGrid;
@@ -22,9 +25,11 @@ export class World {
   private cachedAnts: Ant[];
   private antsCacheDirty: boolean;
 
-  constructor(width: number, height: number) {
+  constructor(width: number, height: number, seed: number = DEFAULT_SIM_SEED) {
     this.width = width;
     this.height = height;
+    this.seed = seed >>> 0;
+    this.rng = createSeededRandom(this.seed);
     this.colonies = [];
     this.obstacles = [];
     this.pheromoneGrid = new PheromoneGrid(width, height, PHEROMONE_CONFIG.GRID_CELL_SIZE);
@@ -49,7 +54,7 @@ export class World {
    * Invalidates ant cache since the collection has changed
    */
   public spawnAnt(colony: Colony): Ant {
-    const ant = colony.spawnAnt(this.nextAntId++);
+    const ant = colony.spawnAnt(this.nextAntId++, this.rng);
     this.antsCacheDirty = true;
     return ant;
   }
@@ -144,8 +149,8 @@ export class World {
     const maxAttempts = FOOD_CONFIG.SPAWN_ATTEMPTS;
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      const x = padding + Math.random() * (this.width - 2 * padding);
-      const y = padding + Math.random() * (this.height - 2 * padding);
+      const x = padding + this.rng() * (this.width - 2 * padding);
+      const y = padding + this.rng() * (this.height - 2 * padding);
 
       // Check if location is valid (not in obstacles, not in colony)
       if (this.isValidFoodSourceLocation(x, y, sourceRadius)) {
@@ -190,8 +195,8 @@ export class World {
     const maxAttempts = FOOD_CONFIG.SPAWN_ATTEMPTS * 2;
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      const angle = Math.random() * Math.PI * 2;
-      const dist = minRadius + Math.random() * (maxRadius - minRadius);
+      const angle = this.rng() * Math.PI * 2;
+      const dist = minRadius + this.rng() * (maxRadius - minRadius);
       const x = Math.max(padding, Math.min(this.width - padding, centerX + Math.cos(angle) * dist));
       const y = Math.max(padding, Math.min(this.height - padding, centerY + Math.sin(angle) * dist));
 

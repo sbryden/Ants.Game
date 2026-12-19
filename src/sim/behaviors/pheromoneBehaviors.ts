@@ -1,6 +1,7 @@
 import { Ant } from '../Ant';
 import { PheromoneGrid } from '../PheromoneGrid';
 import { PheromoneType } from '../PheromoneType';
+import { fallbackRandom, RandomFn } from '../prng';
 
 /**
  * Pheromone behavior configuration
@@ -62,6 +63,16 @@ const SAMPLE_DIRECTIONS = [
 ];
 
 /**
+ * Allocate a reusable GradientSamples buffer for zero-allocation hot-loop sampling.
+ */
+export function createGradientSamplesBuffer(): GradientSamples {
+  return {
+    samples: new Array<number>(SAMPLE_DIRECTIONS.length).fill(0),
+    maxConcentration: 0,
+  };
+}
+
+/**
  * Sample pheromone gradient in 8 compass directions
  * Returns normalized concentrations (max is capped at 1.0 for comparison)
  * 
@@ -69,25 +80,29 @@ const SAMPLE_DIRECTIONS = [
  * @param grid - Pheromone grid to sample from
  * @param type - Pheromone type to sense
  * @param sampleDistance - How far to sample in each direction (pixels)
+ * @param out - Optional reusable GradientSamples buffer to avoid per-frame allocations
  * @returns GradientSamples with readings in all 8 directions
  */
 export function samplePheromoneGradient(
   ant: Ant,
   grid: PheromoneGrid,
   type: PheromoneType,
-  sampleDistance: number
+  sampleDistance: number,
+  out?: GradientSamples
 ): GradientSamples {
-  const samples: number[] = [];
+  const result = out ?? createGradientSamplesBuffer();
+  const samples = result.samples;
   let maxConcentration = 0;
 
-  for (const direction of SAMPLE_DIRECTIONS) {
+  for (let i = 0; i < SAMPLE_DIRECTIONS.length; i++) {
+    const direction = SAMPLE_DIRECTIONS[i] ?? 0;
     // Sample position in this direction
     const sampleX = ant.x + Math.cos(direction) * sampleDistance;
     const sampleY = ant.y + Math.sin(direction) * sampleDistance;
 
     // Get pheromone strength at this location
     const strength = grid.sample(sampleX, sampleY, type);
-    samples.push(strength);
+    samples[i] = strength;
 
     // Track maximum concentration found
     if (strength > maxConcentration) {
@@ -96,12 +111,8 @@ export function samplePheromoneGradient(
   }
 
   // Normalize max concentration for comparison (cap at 1.0)
-  const normalizedMax = Math.min(maxConcentration, 1.0);
-
-  return {
-    samples,
-    maxConcentration: normalizedMax,
-  };
+  result.maxConcentration = Math.min(maxConcentration, 1.0);
+  return result;
 }
 
 /**
@@ -124,17 +135,18 @@ export function calculateGradientDirection(
 
   // Find the direction with highest pheromone concentration
   let maxIndex = 0;
-  let maxStrength = samples.samples[0];
+  let maxStrength = samples.samples[0] ?? 0;
 
   for (let i = 1; i < samples.samples.length; i++) {
-    if (samples.samples[i] > maxStrength) {
-      maxStrength = samples.samples[i];
+    const sample = samples.samples[i] ?? 0;
+    if (sample > maxStrength) {
+      maxStrength = sample;
       maxIndex = i;
     }
   }
 
   // Return the angle of the strongest direction
-  return SAMPLE_DIRECTIONS[maxIndex];
+  return SAMPLE_DIRECTIONS[maxIndex] ?? null;
 }
 
 /**
@@ -151,15 +163,16 @@ export function followPheromone(
   ant: Ant,
   gradientDirection: number | null,
   baseSpeed: number,
-  config: PheromoneBehaviorConfig
+  config: PheromoneBehaviorConfig,
+  rng: RandomFn = fallbackRandom
 ): void {
   // If no gradient detected or randomness wins, pick random direction
   if (
     gradientDirection === null ||
-    Math.random() < config.explorationRandomness
+    rng() < config.explorationRandomness
   ) {
     // Random wandering (exploration)
-    const randomAngle = Math.random() * Math.PI * 2;
+    const randomAngle = rng() * Math.PI * 2;
     const randomVx = Math.cos(randomAngle) * baseSpeed;
     const randomVy = Math.sin(randomAngle) * baseSpeed;
 
@@ -178,7 +191,7 @@ export function followPheromone(
   const blendFactor = config.followStrength;
 
   // Small random component added to movement for natural behavior
-  const jitterAngle = (Math.random() - 0.5) * Math.PI * 0.2; // ±18°
+  const jitterAngle = (rng() - 0.5) * Math.PI * 0.2; // ±18°
   const jitterVx = Math.cos(jitterAngle) * baseSpeed * (1 - blendFactor) * 0.3;
   const jitterVy = Math.sin(jitterAngle) * baseSpeed * (1 - blendFactor) * 0.3;
 
@@ -201,13 +214,15 @@ export function followPheromone(
  * @param type - Which pheromone type to follow (usually FOOD when foraging)
  * @param baseSpeed - Base movement speed
  * @param config - Pheromone behavior configuration
+ * @param rng - Deterministic PRNG function
  */
 export function updateForagingWithPheromones(
   ant: Ant,
   grid: PheromoneGrid,
   type: PheromoneType,
   baseSpeed: number,
-  config: PheromoneBehaviorConfig
+  config: PheromoneBehaviorConfig,
+  rng: RandomFn = fallbackRandom
 ): void {
   // Sample pheromone in all directions
   const gradient = samplePheromoneGradient(ant, grid, type, config.sampleDistance);
@@ -216,5 +231,5 @@ export function updateForagingWithPheromones(
   const gradientDirection = calculateGradientDirection(gradient, 0.01);
 
   // Apply pheromone influence (with randomness for exploration)
-  followPheromone(ant, gradientDirection, baseSpeed, config);
+  followPheromone(ant, gradientDirection, baseSpeed, config, rng);
 }
