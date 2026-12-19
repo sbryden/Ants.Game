@@ -188,7 +188,8 @@ export class World {
     centerX: number,
     centerY: number,
     minRadius: number,
-    maxRadius: number
+    maxRadius: number,
+    minFoodSpacing: number = 0
   ): FoodSource | null {
     const sourceRadius = FOOD_CONFIG.SOURCE_RADIUS;
     const padding = FOOD_CONFIG.SPAWN_EDGE_PADDING;
@@ -200,7 +201,7 @@ export class World {
       const x = Math.max(padding, Math.min(this.width - padding, centerX + Math.cos(angle) * dist));
       const y = Math.max(padding, Math.min(this.height - padding, centerY + Math.sin(angle) * dist));
 
-      if (this.isValidFoodSourceLocation(x, y, sourceRadius)) {
+      if (this.isValidFoodSourceLocation(x, y, sourceRadius, minFoodSpacing)) {
         const foodSource = new FoodSource(
           `food_${this.nextFoodSourceId++}`,
           x,
@@ -220,7 +221,12 @@ export class World {
    * Check if a location is valid for spawning a food source
    * Valid = not in obstacle, not in colony entrance
    */
-  private isValidFoodSourceLocation(x: number, y: number, radius: number): boolean {
+  private isValidFoodSourceLocation(
+    x: number,
+    y: number,
+    radius: number,
+    minFoodSpacing: number = 0
+  ): boolean {
     const minDistance = radius + FOOD_CONFIG.SPAWN_BUFFER_DISTANCE;
 
     // Check against obstacles
@@ -240,6 +246,18 @@ export class World {
       const distance = Math.sqrt(dx * dx + dy * dy);
       if (distance < minDistance + COLONY_CONFIG.ENTRANCE_RADIUS) {
         return false;
+      }
+    }
+
+    // Keep spaced starter/respawned food piles from clumping together
+    if (minFoodSpacing > 0) {
+      const minSpacingSq = minFoodSpacing * minFoodSpacing;
+      for (const existing of this.foodSources) {
+        const dx = existing.x - x;
+        const dy = existing.y - y;
+        if (dx * dx + dy * dy < minSpacingSq) {
+          return false;
+        }
       }
     }
 

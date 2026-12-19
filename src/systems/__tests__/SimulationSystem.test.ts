@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { FOOD_CONFIG } from '../../config/sim';
+import { COLONY_CONFIG, FOOD_CONFIG, MOVEMENT_CONFIG } from '../../config/sim';
 import { AntState } from '../../sim/AntState';
+import { getAntSeparationProfile, SeparationProfile } from '../../sim/behaviors/antSeparation';
+import { FoodSource } from '../../sim/FoodSource';
 import { Obstacle } from '../../sim/Obstacle';
+import { PheromoneType } from '../../sim/PheromoneType';
 import { World } from '../../sim/World';
 import { SimulationSystem } from '../SimulationSystem';
 
@@ -126,11 +129,34 @@ describe('SimulationSystem', () => {
 
     const colony = world.getColonies()[0];
     expect(colony).toBeDefined();
-    expect(world.foodSources.length).toBe(
-      FOOD_CONFIG.EXPANDED_STARTER_NEAR_COUNT + FOOD_CONFIG.EXPANDED_STARTER_FAR_COUNT
-    );
+    const expectedTotal =
+      FOOD_CONFIG.EXPANDED_STARTER_NEAR_COUNT +
+      FOOD_CONFIG.EXPANDED_STARTER_MID_COUNT +
+      FOOD_CONFIG.EXPANDED_STARTER_FAR_COUNT;
+    expect(world.foodSources.length).toBe(expectedTotal);
 
     if (!colony) return;
+
+    // Zero starter food should spawn inside the cleared immediate nest yard
+    for (const food of world.foodSources) {
+      const dist = Math.hypot(food.x - colony.x, food.y - colony.y);
+      expect(dist).toBeGreaterThanOrEqual(FOOD_CONFIG.NEAR_COLONY_MIN_RADIUS - 1e-6);
+    }
+
+    // Near and mid starter food piles should be spaced at least MIN_FOOD_SPACING apart
+    const ringCount =
+      FOOD_CONFIG.EXPANDED_STARTER_NEAR_COUNT + FOOD_CONFIG.EXPANDED_STARTER_MID_COUNT;
+    for (let i = 0; i < ringCount; i++) {
+      for (let j = i + 1; j < ringCount; j++) {
+        const a = world.foodSources[i];
+        const b = world.foodSources[j];
+        if (!a || !b) continue;
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(
+          FOOD_CONFIG.MIN_FOOD_SPACING - 1e-6
+        );
+      }
+    }
+
     const nearSources = world.foodSources.filter(
       (f) =>
         Math.hypot(f.x - colony.x, f.y - colony.y) <=
@@ -138,7 +164,7 @@ describe('SimulationSystem', () => {
     );
     expect(nearSources.length).toBeGreaterThanOrEqual(FOOD_CONFIG.EXPANDED_STARTER_NEAR_COUNT);
 
-    // Deplete a near-colony food source and verify replacement spawns near the colony
+    // Deplete a near-colony food source and verify replacement spawns in the respawn annulus
     const target = nearSources[0];
     expect(target).toBeDefined();
     if (!target) return;
@@ -146,14 +172,232 @@ describe('SimulationSystem', () => {
 
     sim.tick(1 / 60);
 
-    expect(world.foodSources.length).toBe(
-      FOOD_CONFIG.EXPANDED_STARTER_NEAR_COUNT + FOOD_CONFIG.EXPANDED_STARTER_FAR_COUNT
-    );
+    expect(world.foodSources.length).toBe(expectedTotal);
     const newest = world.foodSources[world.foodSources.length - 1];
     expect(newest).toBeDefined();
     if (newest) {
       const dist = Math.hypot(newest.x - colony.x, newest.y - colony.y);
+      expect(dist).toBeGreaterThanOrEqual(FOOD_CONFIG.NEAR_COLONY_MIN_RADIUS - 1e-6);
       expect(dist).toBeLessThanOrEqual(FOOD_CONFIG.NEAR_COLONY_RESPAWN_MAX_RADIUS + 1e-6);
     }
+  });
+
+  it('surrounds crowded food without clipping inside and caps concurrent feeders', () => {
+    const world = new World(400, 400, 77);
+    const sim = new SimulationSystem(world);
+    const colony = world.createColony(60, 200);
+    const food = new FoodSource('crowded_food', 200, 200, 40, 12);
+    world.foodSources.push(food);
+
+    for (let i = 0; i < 20; i++) {
+      const angle = (i / 20) * Math.PI * 2;
+      const ant = world.spawnAnt(colony);
+      ant.x = food.x + Math.cos(angle) * 45;
+      ant.y = food.y + Math.sin(angle) * 45;
+      ant.state = AntState.FORAGING;
+      ant.energy = 100;
+      ant.timeInCurrentState = 0;
+    }
+
+    let maxObservedFeeders = 0;
+    let sawOrbitOrWander = false;
+
+    for (let tick = 0; tick < 360; tick++) {
+      sim.tick(1 / 60);
+
+      if (food.isDepleted()) break;
+
+      const minAllowedDist = food.getEffectiveRadius() + FOOD_CONFIG.ANT_BODY_CLEARANCE - 0.5;
+      let activeFeeders = 0;
+
+      for (const ant of world.getAllAnts()) {
+        const dist = Math.hypot(ant.x - food.x, ant.y - food.y);
+        expect(dist).toBeGreaterThanOrEqual(minAllowedDist);
+        if (ant.feedingFoodId === food.id) {
+          activeFeeders++;
+        } else if (ant.crowdWaitTime > 0 || ant.state === AntState.WANDERING) {
+          sawOrbitOrWander = true;
+        }
+      }
+
+      expect(activeFeeders).toBeLessThanOrEqual(food.getMaxFeedingSlots());
+      if (activeFeeders > maxObservedFeeders) {
+        maxObservedFeeders = activeFeeders;
+      }
+    }
+
+    expect(maxObservedFeeders).toBeGreaterThanOrEqual(FOOD_CONFIG.MIN_FEEDING_SLOTS);
+    expect(sawOrbitOrWander).toBe(true);
+  });
+
+  it('uses wider personal space in open ground than near food or nest entrance', () => {
+    const world = new World(600, 600, 12);
+    const colony = world.createColony(100, 300);
+    const food = new FoodSource('food_sep', 400, 300, FOOD_CONFIG.INITIAL_FOOD_AMOUNT, 15);
+    world.foodSources.push(food);
+
+    const ant = world.spawnAnt(colony);
+    const profile: SeparationProfile = { softRadius: 0, hardRadius: 0, steerStrength: 0 };
+
+    // Inside nest entrance
+    ant.x = colony.x + 5;
+    ant.y = colony.y;
+    getAntSeparationProfile(ant, world, colony, profile);
+    expect(profile.softRadius).toBe(MOVEMENT_CONFIG.SEPARATION.NEST_SOFT_RADIUS);
+    expect(profile.hardRadius).toBe(MOVEMENT_CONFIG.SEPARATION.NEST_HARD_RADIUS);
+
+    // Open ground far from nest and food
+    ant.x = 250;
+    ant.y = 300;
+    getAntSeparationProfile(ant, world, colony, profile);
+    expect(profile.softRadius).toBe(MOVEMENT_CONFIG.SEPARATION.OPEN_SOFT_RADIUS);
+    expect(profile.hardRadius).toBe(MOVEMENT_CONFIG.SEPARATION.OPEN_HARD_RADIUS);
+
+    // Near food pile
+    ant.x = food.x + food.getEffectiveRadius() + 12;
+    ant.y = food.y;
+    getAntSeparationProfile(ant, world, colony, profile);
+    expect(profile.softRadius).toBe(MOVEMENT_CONFIG.SEPARATION.FOOD_SOFT_RADIUS);
+    expect(profile.hardRadius).toBe(MOVEMENT_CONFIG.SEPARATION.FOOD_HARD_RADIUS);
+    expect(profile.softRadius).toBeLessThan(MOVEMENT_CONFIG.SEPARATION.OPEN_SOFT_RADIUS);
+    expect(profile.hardRadius).toBeLessThan(MOVEMENT_CONFIG.SEPARATION.OPEN_HARD_RADIUS);
+  });
+
+  it('spreads stacked ants apart in open ground via separation', () => {
+    const world = new World(500, 500, 33);
+    const sim = new SimulationSystem(world);
+    const colony = world.createColony(50, 50);
+
+    for (let i = 0; i < 12; i++) {
+      const ant = world.spawnAnt(colony);
+      ant.x = 250 + (i % 3) * 0.5;
+      ant.y = 250 + Math.floor(i / 3) * 0.5;
+      ant.state = AntState.WANDERING;
+      ant.energy = 100;
+      ant.targetVx = 30;
+      ant.targetVy = 0;
+      ant.vx = 30;
+      ant.vy = 0;
+    }
+
+    for (let tick = 0; tick < 60; tick++) {
+      sim.tick(1 / 60);
+    }
+
+    const ants = world.getAllAnts();
+    let totalNearestDist = 0;
+    for (const a of ants) {
+      let minDist = Infinity;
+      for (const b of ants) {
+        if (a.id === b.id) continue;
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (d < minDist) minDist = d;
+      }
+      totalNearestDist += minDist;
+    }
+    const avgNearestDist = totalNearestDist / ants.length;
+    expect(avgNearestDist).toBeGreaterThan(MOVEMENT_CONFIG.SEPARATION.OPEN_HARD_RADIUS);
+  });
+
+  it('disperses ants from a saturated empty food pheromone hotspot without phantom deposition', () => {
+    const world = new World(600, 600, 88);
+    const sim = new SimulationSystem(world);
+    const colony = world.createColony(100, 300);
+    const hotspotX = 350;
+    const hotspotY = 300;
+
+    // Heavily saturate a food pheromone patch with zero food present
+    for (let dx = -30; dx <= 30; dx += 10) {
+      for (let dy = -30; dy <= 30; dy += 10) {
+        world.pheromoneGrid.deposit(hotspotX + dx, hotspotY + dy, PheromoneType.FOOD, 20);
+      }
+    }
+
+    for (let i = 0; i < 12; i++) {
+      const ant = world.spawnAnt(colony);
+      const angle = (i / 12) * Math.PI * 2;
+      ant.x = hotspotX + Math.cos(angle) * 14;
+      ant.y = hotspotY + Math.sin(angle) * 14;
+      ant.state = AntState.FORAGING;
+      ant.energy = 100;
+      ant.timeInCurrentState = 0;
+    }
+
+    let sawDisillusioned = false;
+    for (let tick = 0; tick < 360; tick++) {
+      sim.tick(1 / 60);
+      for (const ant of world.getAllAnts()) {
+        if (ant.pheromoneIgnoreTimer > 0) {
+          sawDisillusioned = true;
+        }
+      }
+    }
+
+    const ants = world.getAllAnts();
+    const avgDist =
+      ants.reduce((sum, a) => sum + Math.hypot(a.x - hotspotX, a.y - hotspotY), 0) / ants.length;
+
+    expect(sawDisillusioned).toBe(true);
+    expect(avgDist).toBeGreaterThan(60);
+    // Pheromone should have decayed cleanly without phantom re-deposition
+    expect(world.pheromoneGrid.sample(hotspotX, hotspotY, PheromoneType.FOOD)).toBeLessThan(12);
+  });
+
+  it('returns partial-load harvesters home on food depletion without laying phantom food pheromone', () => {
+    const world = new World(500, 500, 19);
+    const sim = new SimulationSystem(world);
+    const colony = world.createColony(100, 250);
+    const ant = world.spawnAnt(colony);
+    ant.x = 320;
+    ant.y = 250;
+    ant.state = AntState.FORAGING;
+    ant.carriedFood = 2.0;
+    ant.feedingFoodId = 'gone_food';
+    ant.energy = 100;
+
+    sim.tick(1 / 60);
+
+    expect(ant.state).toBe(AntState.RETURNING);
+    expect(ant.returningFromDepletedFood).toBe(true);
+    expect(world.pheromoneGrid.sample(ant.x, ant.y, PheromoneType.FOOD)).toBe(0);
+  });
+
+  it('staggers initial colony emergence deterministically across the configured window', () => {
+    const createInitialized = () => {
+      const world = new World(102400, 76800, 42);
+      const sim = new SimulationSystem(world);
+      sim.initializeWorld(40);
+      return { world, sim };
+    };
+
+    const runA = createInitialized();
+    const runB = createInitialized();
+    const delaysA = runA.world.getAllAnts().map((a) => a.emergenceDelay);
+    const delaysB = runB.world.getAllAnts().map((a) => a.emergenceDelay);
+
+    expect(delaysA).toEqual(delaysB);
+    expect(Math.min(...delaysA)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...delaysA)).toBeLessThanOrEqual(COLONY_CONFIG.EMERGENCE_STAGGER_DURATION);
+
+    // At t = 0.5s, only a subset have emerged while others remain waiting underground
+    for (let tick = 0; tick < 30; tick++) {
+      runA.sim.tick(1 / 60);
+    }
+    const emergedEarly = runA.world.getAllAnts().filter((a) => a.emergenceDelay === 0);
+    const waitingEarly = runA.world.getAllAnts().filter((a) => a.emergenceDelay > 0);
+    expect(emergedEarly.length).toBeGreaterThan(0);
+    expect(waitingEarly.length).toBeGreaterThan(0);
+
+    // Emerged ants should have non-zero velocity fanning out
+    for (const ant of emergedEarly) {
+      expect(Math.hypot(ant.targetVx, ant.targetVy)).toBeGreaterThan(0);
+    }
+
+    // By t = EMERGENCE_STAGGER_DURATION + 0.5s, every ant has emerged
+    const totalTicks = Math.ceil((COLONY_CONFIG.EMERGENCE_STAGGER_DURATION + 0.5) * 60);
+    for (let tick = 30; tick < totalTicks; tick++) {
+      runA.sim.tick(1 / 60);
+    }
+    expect(runA.world.getAllAnts().every((a) => a.emergenceDelay === 0)).toBe(true);
   });
 });
