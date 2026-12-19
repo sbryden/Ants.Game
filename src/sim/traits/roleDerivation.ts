@@ -1,5 +1,5 @@
 import { AntTraits } from './AntTraits';
-import { TRAIT_CONFIG } from '../../config';
+import { TRAIT_CONFIG } from '../../config/sim';
 
 /**
  * Role derivation from traits

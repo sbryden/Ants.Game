@@ -68,6 +68,22 @@
                       "@/scenes/**"
                     ],
                     "message": "Core simulation and systems must not import from src/scenes/."
+                  },
+                  {
+                    "group": [
+                      "../config",
+                      "../../config",
+                      "../config/index",
+                      "../../config/index",
+                      "**/config",
+                      "**/config/index",
+                      "@/config",
+                      "@/config/index",
+                      "**/config/render",
+                      "**/config/ui",
+                      "**/config/themes"
+                    ],
+                    "message": "Core simulation and systems must import pure constants from config/sim only."
                   }
                 ]
               }

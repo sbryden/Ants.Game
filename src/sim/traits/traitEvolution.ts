@@ -1,5 +1,5 @@
 import { AntTraits, TaskAffinity, clampTrait } from './AntTraits';
-import { TRAIT_CONFIG } from '../../config';
+import { TRAIT_CONFIG } from '../../config/sim';
 
 /**
  * Trait evolution functions

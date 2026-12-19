@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ENERGY_CONFIG } from '../../config';
+import { ENERGY_CONFIG } from '../../config/sim';
 import { Ant } from '../Ant';
 import { AntState } from '../AntState';
 import {

@@ -2,7 +2,7 @@ import { World } from '../sim/World';
 import { Ant } from '../sim/Ant';
 import { AntState } from '../sim/AntState';
 import { increaseTaskAffinity, decayUnusedTaskAffinities, increaseCarryCapacity, increasePheromoneDetection } from '../sim/traits/traitEvolution';
-import { TRAIT_CONFIG } from '../config';
+import { TRAIT_CONFIG } from '../config/sim';
 
 /**
  * TraitEvolutionSystem manages trait changes over time

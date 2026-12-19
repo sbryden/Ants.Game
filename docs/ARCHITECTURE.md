@@ -102,12 +102,13 @@ Rules:
 
 ### `/systems` — Game Systems
 
-Orchestrates simulation updates and coordinates between sim and render layers.
+Orchestrates simulation updates and coordinates pure domain sub-systems.
 
 Contains:
-- `SimulationSystem` — Main update loop coordinator
+- `SimulationSystem` — Thin deterministic tick orchestrator
+- `PheromoneSystem` — Grid decay/diffusion, state-based deposition, and zero-allocation trait-aware trail guidance
+- `MetabolismSystem` — Energy consumption, colony feeding, and speed scaling
 - `TraitEvolutionSystem` — Periodic trait specialization and decay
-- Behavior composition and system integration
 
 ### `/render` — Rendering Layer
 
@@ -126,21 +127,21 @@ Rules:
 
 ### `/scenes` — Phaser Scenes
 
-Phaser lifecycle management and scene orchestration.
+Phaser lifecycle management, camera, input, touch HUD, and scene orchestration.
 
 Contains:
-- `MainScene` — Core gameplay scene
-- `MenuScene` — Entry point and configuration
-- Scene transitions and UI management
+- `MainScene` — Core gameplay scene, keyboard/touch parity, `window.__ANTS_DEBUG__`
+- `TouchHud` — Collapsible theme-aware iPad Touch HUD (`>= 44×44px` targets), diagnostics readout, and error toast
+- `MenuScene` — Entry point and configuration panel
+- `urlParams.ts` — Deterministic startup URL query flag parser
 
 ### `/types` — Shared Types
 
 TypeScript type definitions shared across layers.
 
 Contains:
-- Interfaces for configuration
-- Theme definitions
-- Shared enums when appropriate
+- Interfaces for configuration (`GameConfig`) and browser debug handles (`DebugHandle`)
+- Theme definitions (`Theme`)
 
 ## Data Flow
 
@@ -162,21 +163,12 @@ User Input → Scene
 
 ## Configuration System
 
-All tunable parameters live in `src/config.ts` and are grouped by concern:
+All tunable parameters live in domain modules under `src/config/` (re-exported via `src/config/index.ts`):
 
-- `WORLD_CONFIG` — World dimensions and boundaries
-- `MOVEMENT_CONFIG` — Movement speeds and physics
-- `COLONY_CONFIG` — Colony properties
-- `PERCEPTION_CONFIG` — Sensory range and detection
-- `BEHAVIOR_CONFIG` — State transition probabilities
-- `PHEROMONE_CONFIG` — Pheromone mechanics
-- `ENERGY_CONFIG` — Metabolism and hunger
-- `FOOD_CONFIG` — Food sources and gathering
-- `TRAIT_CONFIG` — Worker specialization and evolution bounds
-- `RENDER_CONFIG` — Visual settings
-- `THEME_CONFIG` — Color schemes
-- `SCENE_CONFIG` — UI layout
-- `MENU_CONFIG` — Menu system
+- `src/config/sim.ts` — Pure simulation constants (`WORLD_CONFIG`, `MOVEMENT_CONFIG`, `ENERGY_CONFIG`, `BEHAVIOR_CONFIG`, `COLONY_CONFIG`, `PERCEPTION_CONFIG`, `PHEROMONE_CONFIG`, `PHEROMONE_BEHAVIOR_CONFIG`, `FOOD_CONFIG`, `ANT_CARRY_CONFIG`, `TRAIT_CONFIG`) — imported directly by `src/sim/` and `src/systems/` (enforced by Biome)
+- `src/config/render.ts` — Canvas and renderer constants (`PHASER_CONFIG`, `ANT_RENDER_CONFIG`, `RENDER_CONFIG`, `COLONY_RENDER_CONFIG`, `FOOD_RENDER_CONFIG`)
+- `src/config/ui.ts` — HUD, touch targets, diagnostics, and menu layout (`SCENE_CONFIG`, `MENU_CONFIG`)
+- `src/config/themes.ts` — Color schemes (`THEME_CONFIG`: `default`, `highContrast`, `blackWhite`)
 
 Use `as const` for type safety and group constants logically.
 

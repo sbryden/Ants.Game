@@ -4,7 +4,7 @@ import { Obstacle } from './Obstacle';
 import { FoodSource } from './FoodSource';
 import { PheromoneGrid } from './PheromoneGrid';
 import { createSeededRandom, DEFAULT_SIM_SEED, RandomFn } from './prng';
-import { PHEROMONE_CONFIG, FOOD_CONFIG, COLONY_CONFIG } from '../config';
+import { PHEROMONE_CONFIG, FOOD_CONFIG, COLONY_CONFIG } from '../config/sim';
 
 /**
  * World represents the entire simulation space

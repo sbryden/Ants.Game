@@ -1,17 +1,17 @@
 /**
  * Game configuration interface
- * Passed between scenes to configure simulation parameters
+ * Passed between scenes (or startup URL query flags) to configure simulation parameters
  */
 
 export type ThemeId = 'default' | 'highContrast' | 'blackWhite';
 
 /**
- * Configuration data passed from MenuScene to MainScene
+ * Configuration data passed from MenuScene (or URL flags) to MainScene
  */
 export interface GameConfig {
   /**
    * Number of ants to spawn at start
-   * Range: 10-100
+   * Range: 10-100 in menu (up to 1000 via URL query flag)
    */
   antCount: number;
 
@@ -19,4 +19,29 @@ export interface GameConfig {
    * Visual theme to apply
    */
   theme: ThemeId;
+
+  /**
+   * Optional deterministic PRNG seed
+   */
+  seed?: number;
+
+  /**
+   * Start with pheromone overlay enabled
+   */
+  pheromones?: boolean;
+
+  /**
+   * Start with trait specialization visualization enabled
+   */
+  traits?: boolean;
+
+  /**
+   * Start with on-screen diagnostics readout enabled
+   */
+  debug?: boolean;
+
+  /**
+   * Initial simulation speed multiplier (1, 2, or 5)
+   */
+  speed?: number;
 }

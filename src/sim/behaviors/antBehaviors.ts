@@ -5,7 +5,11 @@ import { Obstacle } from '../Obstacle';
 import { PerceptionData } from './PerceptionData';
 import { PheromoneType } from '../PheromoneType';
 import { fallbackRandom, RandomFn } from '../prng';
-import { samplePheromoneGradient } from './pheromoneBehaviors';
+import {
+  createGradientSamplesBuffer,
+  GradientSamples,
+  samplePheromoneGradient,
+} from './pheromoneBehaviors';
 
 /**
  * Pure behavior functions for ants
@@ -299,11 +303,31 @@ export function resolveObstacleCollisions(ant: Ant, world: World): void {
  * @param world - The world being perceived
  * @param pheromoneSampleDistance - Distance to sample pheromones (pixels)
  */
+/**
+ * Allocate a reusable PerceptionData buffer to avoid per-frame allocations in hot loops.
+ */
+export function createPerceptionBuffer(): PerceptionData {
+  const pheromoneGradients = new Map<PheromoneType, GradientSamples>();
+  pheromoneGradients.set(PheromoneType.FOOD, createGradientSamplesBuffer());
+  pheromoneGradients.set(PheromoneType.NEST, createGradientSamplesBuffer());
+  pheromoneGradients.set(PheromoneType.DANGER, createGradientSamplesBuffer());
+  return {
+    nearbyObstacles: [],
+    nearestObstacleDistance: Infinity,
+    distanceToHome: 0,
+    directionToHome: 0,
+    pheromoneGradients,
+  };
+}
+
 export function perceiveEnvironment(
   ant: Ant,
   world: World,
-  pheromoneSampleDistance: number
+  pheromoneSampleDistance: number,
+  scratch?: PerceptionData
 ): PerceptionData {
+  const result = scratch ?? createPerceptionBuffer();
+
   // Get obstacles within perception range
   const nearbyObstacles = world.getObstaclesNear(ant.x, ant.y, ant.perceptionRange);
 
@@ -320,7 +344,7 @@ export function perceiveEnvironment(
   const colony = world.getColony(ant.colonyId);
   let distanceToHome = 0;
   let directionToHome = 0;
-  
+
   if (colony) {
     const dx = colony.x - ant.x;
     const dy = colony.y - ant.y;
@@ -328,26 +352,42 @@ export function perceiveEnvironment(
     directionToHome = Math.atan2(dy, dx);
   }
 
-  // Sample pheromone gradients in all 8 directions
-  const pheromoneGradients = new Map<PheromoneType, any>();
-  pheromoneGradients.set(
+  // Sample pheromone gradients in all 8 directions using pre-allocated buffers
+  const gradients = result.pheromoneGradients;
+  gradients.set(
     PheromoneType.FOOD,
-    samplePheromoneGradient(ant, world.pheromoneGrid, PheromoneType.FOOD, pheromoneSampleDistance)
+    samplePheromoneGradient(
+      ant,
+      world.pheromoneGrid,
+      PheromoneType.FOOD,
+      pheromoneSampleDistance,
+      gradients.get(PheromoneType.FOOD)
+    )
   );
-  pheromoneGradients.set(
+  gradients.set(
     PheromoneType.NEST,
-    samplePheromoneGradient(ant, world.pheromoneGrid, PheromoneType.NEST, pheromoneSampleDistance)
+    samplePheromoneGradient(
+      ant,
+      world.pheromoneGrid,
+      PheromoneType.NEST,
+      pheromoneSampleDistance,
+      gradients.get(PheromoneType.NEST)
+    )
   );
-  pheromoneGradients.set(
+  gradients.set(
     PheromoneType.DANGER,
-    samplePheromoneGradient(ant, world.pheromoneGrid, PheromoneType.DANGER, pheromoneSampleDistance)
+    samplePheromoneGradient(
+      ant,
+      world.pheromoneGrid,
+      PheromoneType.DANGER,
+      pheromoneSampleDistance,
+      gradients.get(PheromoneType.DANGER)
+    )
   );
 
-  return {
-    nearbyObstacles,
-    nearestObstacleDistance,
-    distanceToHome,
-    directionToHome,
-    pheromoneGradients,
-  };
+  result.nearbyObstacles = nearbyObstacles;
+  result.nearestObstacleDistance = nearestObstacleDistance;
+  result.distanceToHome = distanceToHome;
+  result.directionToHome = directionToHome;
+  return result;
 }
