@@ -314,6 +314,13 @@ export class CameraController {
       kb.off('keydown-PLUS', this.handleKeyZoomIn);
       kb.off('keydown-NUMPAD_ADD', this.handleKeyZoomIn);
       kb.off('keydown-C', this.handleKeyCenter);
+
+      if (this.panKeys) {
+        for (const key of Object.values(this.panKeys)) {
+          kb.removeKey(key, false);
+        }
+        this.panKeys = undefined;
+      }
     }
 
     this.activePointers.clear();

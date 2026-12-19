@@ -26,7 +26,7 @@ export const SCENE_CONFIG = {
    */
   INSTRUCTIONS: {
     X: 16,
-    Y: 64,
+    Y: 70,
     FONT_SIZE: '15px',
     COLOR: '#cccccc',
     TEXT: 'Drag / WASD to pan | Pinch / Scroll / - = to zoom',
@@ -37,7 +37,7 @@ export const SCENE_CONFIG = {
    */
   LEGEND: {
     X: 16,
-    Y: 86,
+    Y: 92,
     FONT_SIZE: '12px',
     COLOR: '#aaaaaa',
     TEXT: 'Colors: Gray=Idle, Brown=Wandering, Green=Foraging, Blue=Returning',

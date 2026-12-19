@@ -82,10 +82,10 @@ export class MainScene extends Phaser.Scene {
     const worldHeight = WORLD_CONFIG.WORLD_HEIGHT;
     this.world = new World(worldWidth, worldHeight, seed);
     this.simulationSystem = new SimulationSystem(this.world);
-    this.simulationSystem.initializeWorld(antCount);
 
-    // Add deterministic obstacles near colony and across the 100× world
+    // Place obstacles before initializeWorld() so starter food never spawns inside obstacles
     this.addTestObstacles();
+    this.simulationSystem.initializeWorld(antCount);
 
     // Draw subtle world boundary border so edges are visible when zoomed far out
     this.worldBorderGraphics = this.add.graphics();
@@ -278,8 +278,9 @@ export class MainScene extends Phaser.Scene {
     }
     this.lastBorderZoom = zoom;
     const strokeWidth = Math.max(4, 2 / zoom);
+    const borderColor = Phaser.Display.Color.HexStringToColor(this.currentTheme.uiColors.title).color;
     this.worldBorderGraphics.clear();
-    this.worldBorderGraphics.lineStyle(strokeWidth, 0xffffff, 0.25);
+    this.worldBorderGraphics.lineStyle(strokeWidth, borderColor, 0.25);
     this.worldBorderGraphics.strokeRect(0, 0, worldWidth, worldHeight);
   }
 
@@ -518,20 +519,21 @@ export class MainScene extends Phaser.Scene {
    * Place deterministic obstacles around the colony and scattered across the 100× map.
    */
   private addTestObstacles(): void {
-    const LOCAL_OBSTACLE_COUNT = 5;
-    const WORLD_OBSTACLE_COUNT = 60;
-    const MIN_RADIUS = 20;
-    const MAX_RADIUS = 60;
+    const cfg = WORLD_CONFIG.OBSTACLES;
     const cx = this.world.width / 2;
     const cy = this.world.height / 2;
-    const COLONY_CLEAR_RADIUS = 180;
 
     const placed: Obstacle[] = [];
 
     const tryPlace = (x: number, y: number, r: number): boolean => {
-      if (Math.hypot(x - cx, y - cy) < COLONY_CLEAR_RADIUS + r) return false;
+      if (Math.hypot(x - cx, y - cy) < cfg.COLONY_CLEAR_RADIUS + r) return false;
       for (const existing of placed) {
-        if (Math.hypot(x - existing.x, y - existing.y) < r + existing.radius + 10) {
+        if (Math.hypot(x - existing.x, y - existing.y) < r + existing.radius + cfg.MIN_SPACING) {
+          return false;
+        }
+      }
+      for (const food of this.world.foodSources) {
+        if (Math.hypot(x - food.x, y - food.y) < r + food.radius + cfg.MIN_SPACING) {
           return false;
         }
       }
@@ -543,19 +545,19 @@ export class MainScene extends Phaser.Scene {
 
     // Place a handful of local obstacles within initial camera view around the colony
     let localPlaced = 0;
-    for (let attempts = 0; localPlaced < LOCAL_OBSTACLE_COUNT && attempts < 100; attempts++) {
-      const r = 25 + this.world.rng() * 20;
+    for (let attempts = 0; localPlaced < cfg.LOCAL_COUNT && attempts < 100; attempts++) {
+      const r = cfg.LOCAL_MIN_RADIUS + this.world.rng() * (cfg.LOCAL_MAX_RADIUS - cfg.LOCAL_MIN_RADIUS);
       const angle = this.world.rng() * Math.PI * 2;
-      const dist = COLONY_CLEAR_RADIUS + r + this.world.rng() * 420;
+      const dist = cfg.COLONY_CLEAR_RADIUS + r + this.world.rng() * cfg.LOCAL_SPREAD_RADIUS;
       if (tryPlace(cx + Math.cos(angle) * dist, cy + Math.sin(angle) * dist, r)) {
         localPlaced++;
       }
     }
 
     // Scatter additional obstacles across the full 100× map
-    const targetTotal = placed.length + WORLD_OBSTACLE_COUNT;
-    for (let attempts = 0; placed.length < targetTotal && attempts < WORLD_OBSTACLE_COUNT * 10; attempts++) {
-      const r = MIN_RADIUS + this.world.rng() * (MAX_RADIUS - MIN_RADIUS);
+    const targetTotal = placed.length + cfg.WORLD_COUNT;
+    for (let attempts = 0; placed.length < targetTotal && attempts < cfg.WORLD_COUNT * 10; attempts++) {
+      const r = cfg.MIN_RADIUS + this.world.rng() * (cfg.MAX_RADIUS - cfg.MIN_RADIUS);
       const x = r + this.world.rng() * (this.world.width - r * 2);
       const y = r + this.world.rng() * (this.world.height - r * 2);
       tryPlace(x, y, r);

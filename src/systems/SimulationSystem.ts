@@ -77,7 +77,9 @@ export class SimulationSystem {
     this.pheromoneSystem.update(deltaTime);
 
     // Respawn depleted food sources
-    const isExpandedWorld = this.world.width > 1600 || this.world.height > 1200;
+    const isExpandedWorld =
+      this.world.width > WORLD_CONFIG.EXPANDED_WORLD_THRESHOLD_WIDTH ||
+      this.world.height > WORLD_CONFIG.EXPANDED_WORLD_THRESHOLD_HEIGHT;
     for (let i = this.world.foodSources.length - 1; i >= 0; i--) {
       const foodSource = this.world.foodSources[i];
       if (foodSource?.isDepleted()) {
@@ -86,9 +88,15 @@ export class SimulationSystem {
         if (
           isExpandedWorld &&
           homeColony &&
-          Math.hypot(foodSource.x - homeColony.x, foodSource.y - homeColony.y) <= 1200
+          Math.hypot(foodSource.x - homeColony.x, foodSource.y - homeColony.y) <=
+            FOOD_CONFIG.NEAR_COLONY_RESPAWN_THRESHOLD
         ) {
-          this.world.spawnFoodSourceNear(homeColony.x, homeColony.y, 180, 700);
+          this.world.spawnFoodSourceNear(
+            homeColony.x,
+            homeColony.y,
+            FOOD_CONFIG.NEAR_COLONY_MIN_RADIUS,
+            FOOD_CONFIG.NEAR_COLONY_RESPAWN_MAX_RADIUS
+          );
         } else {
           this.world.spawnFoodSource();
         }
@@ -217,20 +225,29 @@ export class SimulationSystem {
       applyRandomWander(ant, baseMovement, this.world.rng);
     }
 
-    if (this.world.width > 1600 || this.world.height > 1200) {
+    if (
+      this.world.width > WORLD_CONFIG.EXPANDED_WORLD_THRESHOLD_WIDTH ||
+      this.world.height > WORLD_CONFIG.EXPANDED_WORLD_THRESHOLD_HEIGHT
+    ) {
       // Spawn starter food sources near the colony so ant foraging and pheromone
       // trails work right away just like in the original play area
-      for (let i = 0; i < 3; i++) {
-        this.world.spawnFoodSourceNear(colony.x, colony.y, 180, 550);
+      for (let i = 0; i < FOOD_CONFIG.EXPANDED_STARTER_NEAR_COUNT; i++) {
+        this.world.spawnFoodSourceNear(
+          colony.x,
+          colony.y,
+          FOOD_CONFIG.NEAR_COLONY_MIN_RADIUS,
+          FOOD_CONFIG.NEAR_COLONY_MAX_RADIUS
+        );
       }
 
       // Spawn additional food sources across the expanded 100× world
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < FOOD_CONFIG.EXPANDED_STARTER_FAR_COUNT; i++) {
         this.world.spawnFoodSource();
       }
     } else {
-      this.world.spawnFoodSource();
-      this.world.spawnFoodSource();
+      for (let i = 0; i < FOOD_CONFIG.DEFAULT_INITIAL_COUNT; i++) {
+        this.world.spawnFoodSource();
+      }
     }
   }
 }

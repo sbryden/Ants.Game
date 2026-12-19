@@ -24,6 +24,27 @@ export const WORLD_CONFIG = {
    * Zoom and pan allow navigation of the full world
    */
   WORLD_HEIGHT: 76800,
+
+  /**
+   * World dimensions above which expanded-world starter food/obstacle placement applies
+   */
+  EXPANDED_WORLD_THRESHOLD_WIDTH: 1600,
+  EXPANDED_WORLD_THRESHOLD_HEIGHT: 1200,
+
+  /**
+   * Deterministic obstacle placement parameters for expanded maps
+   */
+  OBSTACLES: {
+    LOCAL_COUNT: 5,
+    WORLD_COUNT: 60,
+    LOCAL_MIN_RADIUS: 25,
+    LOCAL_MAX_RADIUS: 45,
+    LOCAL_SPREAD_RADIUS: 420,
+    MIN_RADIUS: 20,
+    MAX_RADIUS: 60,
+    COLONY_CLEAR_RADIUS: 180,
+    MIN_SPACING: 10,
+  },
 } as const;
 
 /**
@@ -395,6 +416,21 @@ export const FOOD_CONFIG = {
    * Used to ensure food sources don't spawn too close to obstacles or colonies
    */
   SPAWN_BUFFER_DISTANCE: 15,
+
+  /**
+   * Standard initial food source count for compact arenas
+   */
+  DEFAULT_INITIAL_COUNT: 2,
+
+  /**
+   * Expanded-world initial and near-colony food placement parameters
+   */
+  EXPANDED_STARTER_NEAR_COUNT: 3,
+  EXPANDED_STARTER_FAR_COUNT: 12,
+  NEAR_COLONY_MIN_RADIUS: 180,
+  NEAR_COLONY_MAX_RADIUS: 550,
+  NEAR_COLONY_RESPAWN_MAX_RADIUS: 700,
+  NEAR_COLONY_RESPAWN_THRESHOLD: 1200,
 } as const;
 
 /**

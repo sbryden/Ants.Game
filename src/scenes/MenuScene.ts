@@ -53,6 +53,7 @@ export class MenuScene extends Phaser.Scene {
   private handleKeyEsc?: () => void;
   private handleKeyEnter?: () => void;
   private handleResize?: (gameSize: Phaser.Structs.Size) => void;
+  private handlePointerMove?: (pointer: Phaser.Input.Pointer) => void;
   private handlePointerUp?: () => void;
 
   constructor() {
@@ -438,17 +439,19 @@ export class MenuScene extends Phaser.Scene {
       applyPanelLocalX(localX);
     };
 
+    // Track pointer moves scene-wide while dragging so vertical finger drift stays responsive
+    this.handlePointerMove = (pointer: Phaser.Input.Pointer) => {
+      if (this.isDraggingSlider && pointer.isDown) {
+        applyPointerToSlider(pointer);
+      }
+    };
+    this.input.on('pointermove', this.handlePointerMove);
+
     // Tapping or dragging anywhere on the track updates the slider immediately
     trackHitArea.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       this.isDraggingSlider = true;
       this.sliderHandle.setFillStyle(config.HANDLE_HOVER_COLOR);
       applyPointerToSlider(pointer);
-    });
-
-    trackHitArea.on('pointermove', (pointer: Phaser.Input.Pointer) => {
-      if (this.isDraggingSlider && pointer.isDown) {
-        applyPointerToSlider(pointer);
-      }
     });
 
     trackHitArea.on('pointerup', () => {
@@ -704,6 +707,10 @@ export class MenuScene extends Phaser.Scene {
     if (this.input.keyboard) {
       if (this.handleKeyEsc) this.input.keyboard.off('keydown-ESC', this.handleKeyEsc);
       if (this.handleKeyEnter) this.input.keyboard.off('keydown-ENTER', this.handleKeyEnter);
+    }
+
+    if (this.handlePointerMove) {
+      this.input.off('pointermove', this.handlePointerMove);
     }
 
     if (this.handlePointerUp) {

@@ -61,8 +61,8 @@ export class PheromoneGrid {
     const gridX = Math.floor(x / this.cellSize);
     const gridY = Math.floor(y / this.cellSize);
 
-    // Bounds check
-    if (gridX < 0 || gridX >= this.gridWidth || gridY < 0 || gridY >= this.gridHeight) {
+    // Bounds check (also rejects NaN coordinates)
+    if (!(gridX >= 0 && gridX < this.gridWidth && gridY >= 0 && gridY < this.gridHeight)) {
       return;
     }
 
@@ -91,8 +91,8 @@ export class PheromoneGrid {
     const gridX = Math.floor(x / this.cellSize);
     const gridY = Math.floor(y / this.cellSize);
 
-    // Bounds check
-    if (gridX < 0 || gridX >= this.gridWidth || gridY < 0 || gridY >= this.gridHeight) {
+    // Bounds check (also rejects NaN coordinates)
+    if (!(gridX >= 0 && gridX < this.gridWidth && gridY >= 0 && gridY < this.gridHeight)) {
       return 0;
     }
 

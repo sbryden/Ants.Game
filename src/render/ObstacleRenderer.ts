@@ -46,8 +46,9 @@ export class ObstacleRenderer {
       this.graphics.fillStyle(this.theme.obstacleColor, 1.0);
       this.graphics.fillCircle(obstacle.x, obstacle.y, r);
 
-      // Black outline
-      this.graphics.lineStyle(strokeWidth, 0x000000, 1.0);
+      // Theme-aware outline so obstacles stay legible on dark backgrounds too
+      const outlineColor = this.theme.id === 'blackWhite' ? 0xffffff : 0x000000;
+      this.graphics.lineStyle(strokeWidth, outlineColor, 1.0);
       this.graphics.strokeCircle(obstacle.x, obstacle.y, r);
     }
   }
