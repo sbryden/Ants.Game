@@ -1,34 +1,7 @@
 /**
- * Global configuration constants
- * Centralized location for tunable values and magic numbers
- * 
- * Pattern: Export const objects grouped by concern
- * Benefits: Easy to find, modify, and understand configurable values
+ * Pure simulation configuration constants.
+ * Engine-agnostic — zero Phaser, UI, or Theme imports.
  */
-
-import { Theme } from './types/Theme';
-import { ThemeId } from './types/GameConfig';
-
-/**
- * Phaser game engine configuration
- * Canvas dimensions and display settings
- */
-export const PHASER_CONFIG = {
-  /**
-   * Game canvas width in pixels
-   */
-  CANVAS_WIDTH: 1024,
-
-  /**
-   * Game canvas height in pixels
-   */
-  CANVAS_HEIGHT: 768,
-
-  /**
-   * Background color for the game canvas
-   */
-  BACKGROUND_COLOR: '#2d4a2e',
-} as const;
 
 /**
  * World and simulation setup configuration
@@ -99,10 +72,10 @@ export const ENERGY_CONFIG = {
    * Speed multipliers by energy band
    */
   SPEED_MULTIPLIERS: {
-    WELL_FED: 1.0,      // 80-100
-    NORMAL: 0.95,       // 50-80
-    HUNGRY: 0.7,        // 25-50
-    STARVING: 0.3,      // 0-25
+    WELL_FED: 1.0, // 80-100
+    NORMAL: 0.95, // 50-80
+    HUNGRY: 0.7, // 25-50
+    STARVING: 0.3, // 0-25
   },
 
   /**
@@ -214,164 +187,6 @@ export const PERCEPTION_CONFIG = {
 } as const;
 
 /**
- * Ant rendering configuration
- * Visual properties for ant appearance
- */
-export const ANT_RENDER_CONFIG = {
-  /**
-   * Radius of ant body circle in pixels
-   */
-  BODY_RADIUS: 3,
-
-  /**
-   * Radius of ant head circle in pixels
-   */
-  HEAD_RADIUS: 2,
-
-  /**
-   * Color of ant head (hex)
-   */
-  HEAD_COLOR: 0x654321,
-
-  /**
-   * Body colors by state (for debug visualization)
-   * Each state gets a distinct color to make behavior visible
-   */
-  STATE_COLORS: {
-    IDLE: 0x808080,      // Gray - resting
-    WANDERING: 0x8b4513, // Brown - exploring
-    FORAGING: 0x4a7c4e,  // Green - searching for food
-    RETURNING: 0x4169a1, // Blue - heading home
-  },
-
-  /**
-   * Default body color (fallback when state color not found)
-   */
-  DEFAULT_BODY_COLOR: 0x8b4513,
-} as const;
-
-/**
- * Rendering layer depth configuration
- * Controls z-index ordering of visual elements
- */
-export const RENDER_CONFIG = {
-  /**
-   * Depth for pheromone overlay
-   * Rendered above obstacles but below ants
-   */
-  PHEROMONE_DEPTH: 5,
-
-  /**
-   * Depth for UI elements
-   * Rendered on top of all game elements
-   */
-  UI_DEPTH: 100,
-} as const;
-
-/**
- * Colony nest rendering configuration
- * Visual properties for colony nest appearance
- */
-export const COLONY_RENDER_CONFIG = {
-  /**
-   * Radius of colony nest circle in pixels
-   */
-  NEST_RADIUS: 20,
-
-  /**
-   * Base fill color of nest (hex)
-   */
-  NEST_COLOR: 0x704214,
-
-  /**
-   * Border color of nest (hex)
-   */
-  NEST_BORDER_COLOR: 0x8b4513,
-
-  /**
-   * Border thickness in pixels
-   */
-  NEST_BORDER_WIDTH: 2,
-
-  /**
-   * Opacity of nest fill (0-1)
-   */
-  NEST_OPACITY: 0.6,
-
-  /**
-   * Multiplier for inner entrance radius (relative to nest radius)
-   * 0.4 = entrance is 40% of nest size
-   */
-  ENTRANCE_RADIUS_MULTIPLIER: 0.4,
-
-  /**
-   * Color of nest entrance (hex)
-   */
-  ENTRANCE_COLOR: 0x000000,
-
-  /**
-   * Opacity of nest entrance (0-1)
-   */
-  ENTRANCE_OPACITY: 0.3,
-} as const;
-
-/**
- * Scene UI configuration
- * Text positions, sizes, and styling for main scene UI
- */
-export const SCENE_CONFIG = {
-  /**
-   * Title text configuration
-   */
-  TITLE: {
-    X: 16,
-    Y: 16,
-    FONT_SIZE: '32px',
-    COLOR: '#ffffff',
-    TEXT: 'Ants!',
-  },
-
-  /**
-   * Instructions text configuration
-   */
-  INSTRUCTIONS: {
-    X: 16,
-    Y: 56,
-    FONT_SIZE: '16px',
-    COLOR: '#cccccc',
-    TEXT: 'Watch the ants wander and return home...',
-  },
-
-  /**
-   * State legend text configuration
-   */
-  LEGEND: {
-    X: 16,
-    Y: 84,
-    FONT_SIZE: '12px',
-    COLOR: '#aaaaaa',
-    TEXT: 'Colors: Gray=Idle, Brown=Wandering, Green=Foraging, Blue=Returning',
-  },
-
-  /**
-   * Debug info text configuration
-   */
-  DEBUG: {
-    X: 16,
-    Y_OFFSET_FROM_BOTTOM: 40,
-    FONT_SIZE: '14px',
-    COLOR: '#ffffff',
-    BACKGROUND_COLOR: '#00000088',
-    PADDING: { x: 8, y: 4 },
-  },
-
-  /**
-   * UI text depth to appear above game elements
-   */
-  UI_DEPTH: 100,
-} as const;
-
-/**
  * Pheromone system configuration
  * Controls pheromone behavior, decay, and grid properties
  */
@@ -399,7 +214,7 @@ export const PHEROMONE_CONFIG = {
    * Decay rate per second for Danger pheromone (0-1)
    * Danger signals should fade relatively quickly
    */
-  DANGER_DECAY_RATE: 0.10,
+  DANGER_DECAY_RATE: 0.1,
 
   /**
    * Deposition strength for idle ants
@@ -478,9 +293,9 @@ export const PHEROMONE_CONFIG = {
    * Visualization colors for pheromone types (hex)
    */
   COLORS: {
-    FOOD: 0xff0000,    // Red
-    NEST: 0x0000ff,    // Blue
-    DANGER: 0xffff00,  // Yellow
+    FOOD: 0xff0000, // Red
+    NEST: 0x0000ff, // Blue
+    DANGER: 0xffff00, // Yellow
   },
 } as const;
 
@@ -510,7 +325,7 @@ export const PHEROMONE_BEHAVIOR_CONFIG = {
    * 0 = purely greedy (always choose best direction)
    * 1 = random (never follow pheromones)
    * 0.08 = 8% chance to explore randomly despite pheromone signal
-   * 
+   *
    * This adds natural variation: ants sometimes ignore trails to explore new areas
    * Reduced from 0.15 to make ants more responsive to trails
    */
@@ -587,215 +402,6 @@ export const ANT_CARRY_CONFIG = {
    * Color of carrying indicator (red tint for food)
    */
   CARRYING_INDICATOR_COLOR: 0xff4444,
-} as const;
-
-/**
- * Food source rendering configuration
- */
-export const FOOD_RENDER_CONFIG = {
-  /**
-   * Color of food source (tan/brown)
-   */
-  FOOD_COLOR: 0xd4a574,
-
-  /**
-   * Border color of food source
-   */
-  FOOD_BORDER_COLOR: 0x8b6f47,
-
-  /**
-   * Border width in pixels
-   */
-  FOOD_BORDER_WIDTH: 2,
-} as const;
-
-/**
- * Theme configuration
- * Visual themes for the game (does not affect gameplay)
- */
-export const THEME_CONFIG: Record<ThemeId, Theme> = {
-  default: {
-    id: 'default',
-    name: 'Default',
-    backgroundColor: 0x2d4a2e,
-    antColors: {
-      idle: 0x808080,      // Gray
-      wandering: 0x8b4513, // Brown
-      foraging: 0x4a7c4e,  // Green
-      returning: 0x4169a1, // Blue
-    },
-    pheromoneColors: {
-      food: 0xff0000,    // Red
-      nest: 0x0000ff,    // Blue
-      danger: 0xffff00,  // Yellow
-    },
-    colonyColors: {
-      nest: 0x704214,
-      border: 0x8b4513,
-      entrance: 0x000000,
-    },
-    foodColors: {
-      food: 0xd4a574,
-      border: 0x8b6f47,
-    },
-    obstacleColor: 0x4a4a4a,
-    uiColors: {
-      title: '#ffffff',
-      text: '#cccccc',
-      textDim: '#aaaaaa',
-    },
-  },
-  highContrast: {
-    id: 'highContrast',
-    name: 'High Contrast',
-    backgroundColor: 0x1a1a1a,
-    antColors: {
-      idle: 0xaaaaaa,      // Light Gray
-      wandering: 0xffaa44, // Bright Orange
-      foraging: 0x44ff44,  // Bright Green
-      returning: 0x4488ff, // Bright Blue
-    },
-    pheromoneColors: {
-      food: 0xff0055,    // Hot Pink
-      nest: 0x00ffff,    // Cyan
-      danger: 0xffff00,  // Yellow
-    },
-    colonyColors: {
-      nest: 0xaa6633,
-      border: 0xffaa66,
-      entrance: 0x000000,
-    },
-    foodColors: {
-      food: 0xffcc66,
-      border: 0xff9933,
-    },
-    obstacleColor: 0x666666,
-    uiColors: {
-      title: '#ffffff',
-      text: '#ffffff',
-      textDim: '#cccccc',
-    },
-  },
-  blackWhite: {
-    id: 'blackWhite',
-    name: 'Black & White',
-    backgroundColor: 0x000000,
-    antColors: {
-      idle: 0x555555,      // Dark Gray
-      wandering: 0x999999, // Medium Gray
-      foraging: 0xcccccc,  // Light Gray
-      returning: 0xffffff, // White
-    },
-    pheromoneColors: {
-      food: 0xbbbbbb,    // Light Gray
-      nest: 0x777777,    // Medium Gray
-      danger: 0xffffff,  // White
-    },
-    colonyColors: {
-      nest: 0x666666,
-      border: 0xaaaaaa,
-      entrance: 0x000000,
-    },
-    foodColors: {
-      food: 0xdddddd,
-      border: 0xffffff,
-    },
-    obstacleColor: 0x333333,
-    uiColors: {
-      title: '#ffffff',
-      text: '#dddddd',
-      textDim: '#999999',
-    },
-  },
-} as const;
-
-/**
- * Menu scene configuration
- * Styling and layout constants for the menu UI
- */
-export const MENU_CONFIG = {
-  /**
-   * Title text configuration
-   */
-  TITLE: {
-    TEXT: 'Ants.Game',
-    FONT_SIZE: '56px',
-    Y_POSITION: 150,
-  },
-
-  /**
-   * Tagline text configuration
-   */
-  TAGLINE: {
-    TEXT: 'Observe. Adapt. Survive.',
-    FONT_SIZE: '24px',
-    Y_POSITION: 220,
-  },
-
-  /**
-   * Start button configuration
-   */
-  START_BUTTON: {
-    TEXT: 'Start Simulation',
-    FONT_SIZE: '28px',
-    Y_POSITION: 320,
-    PADDING: { x: 40, y: 18 },
-    BACKGROUND_COLOR: '#4a7c4e',
-    HOVER_COLOR: '#5a9c6e',
-    BORDER_COLOR: '#ffffff',
-    BORDER_WIDTH: 2,
-  },
-
-  /**
-   * Configuration button
-   */
-  CONFIG_BUTTON: {
-    TEXT: '⚙ Configuration',
-    FONT_SIZE: '20px',
-    Y_POSITION: 420,
-  },
-
-  /**
-   * Configuration panel
-   */
-  CONFIG_PANEL: {
-    WIDTH: 500,
-    HEIGHT: 450,
-    BACKGROUND_COLOR: 0x2a2a2a,
-    BACKGROUND_ALPHA: 1.0,
-    BORDER_COLOR: 0x4a7c4e,
-    BORDER_WIDTH: 3,
-    PADDING: 30,
-  },
-
-  /**
-   * Slider configuration
-   */
-  SLIDER: {
-    WIDTH: 400,
-    HEIGHT: 8,
-    HANDLE_RADIUS: 12,
-    TRACK_COLOR: 0x333333,
-    HANDLE_COLOR: 0x4a7c4e,
-    HANDLE_HOVER_COLOR: 0x5a9c6e,
-  },
-
-  /**
-   * Background simulation configuration (lightweight)
-   */
-  BACKGROUND_SIM: {
-    ANT_COUNT: 15,
-  },
-
-  /**
-   * Z-depths for layering
-   */
-  DEPTHS: {
-    BACKGROUND: 0,
-    UI_BASE: 100,
-    CONFIG_OVERLAY: 200,
-    CONFIG_PANEL: 201,
-  },
 } as const;
 
 /**

@@ -44,12 +44,19 @@ export class MenuScene extends Phaser.Scene {
   private sliderHandle!: Phaser.GameObjects.Arc;
   private isDraggingSlider: boolean = false;
   private sliderValueText!: Phaser.GameObjects.Text;
+  private isShutDown: boolean = false;
 
   constructor() {
     super({ key: 'MenuScene' });
   }
 
   create(): void {
+    // Reset transient UI state on re-entry from MainScene
+    this.isShutDown = false;
+    this.isConfigOpen = false;
+    this.isDraggingSlider = false;
+    this.themeDots.clear();
+
     const theme = THEME_CONFIG[this.selectedTheme];
 
     // Set background color
@@ -66,6 +73,10 @@ export class MenuScene extends Phaser.Scene {
 
     // Set up keyboard shortcuts
     this.setupKeyboardShortcuts();
+
+    // Ensure Phaser disposes renderers and keyboard listeners on scene transition or destroy
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.shutdown, this);
+    this.events.once(Phaser.Scenes.Events.DESTROY, this.shutdown, this);
   }
 
   /**
@@ -129,11 +140,12 @@ export class MenuScene extends Phaser.Scene {
     // Start button
     this.createStartButton(centerX);
 
-    // Configuration button
+    // Configuration button (padded for >= 44px touch target on iPad)
     this.configButton = this.add
       .text(centerX, MENU_CONFIG.CONFIG_BUTTON.Y_POSITION, MENU_CONFIG.CONFIG_BUTTON.TEXT, {
         fontSize: MENU_CONFIG.CONFIG_BUTTON.FONT_SIZE,
         color: theme.uiColors.text,
+        padding: { x: 16, y: 12 },
       })
       .setOrigin(0.5)
       .setDepth(MENU_CONFIG.DEPTHS.UI_BASE)
@@ -228,9 +240,10 @@ export class MenuScene extends Phaser.Scene {
     this.configPanel.setDepth(MENU_CONFIG.DEPTHS.CONFIG_PANEL);
     this.configPanel.setVisible(false);
 
-    // Panel background
+    // Panel background (interactive so taps inside modal don't fall through to overlay)
     const panelBg = this.add.rectangle(0, 0, config.WIDTH, config.HEIGHT, config.BACKGROUND_COLOR, config.BACKGROUND_ALPHA)
-      .setStrokeStyle(config.BORDER_WIDTH, config.BORDER_COLOR);
+      .setStrokeStyle(config.BORDER_WIDTH, config.BORDER_COLOR)
+      .setInteractive();
 
     // Panel title
     const panelTitle = this.add.text(0, -config.HEIGHT / 2 + 40, 'Configuration', {
@@ -266,14 +279,14 @@ export class MenuScene extends Phaser.Scene {
     this.createThemeSelector(-config.WIDTH / 2 + config.PADDING, 60);
 
     // Apply button (adds itself to panel)
-    const applyBtn = this.createPanelButton('Apply', -80, 180);
+    const applyBtn = this.createPanelButton('Apply', -80, 196);
     applyBtn.on('pointerdown', () => {
       this.toggleConfigPanel();
       // Config is already updated, no need to do anything else
     });
 
     // Cancel button (adds itself to panel)
-    const cancelBtn = this.createPanelButton('Cancel', 80, 180);
+    const cancelBtn = this.createPanelButton('Cancel', 80, 196);
     cancelBtn.on('pointerdown', () => {
       // Revert to previous values
       this.selectedAntCount = this.previousAntCount;
@@ -294,10 +307,40 @@ export class MenuScene extends Phaser.Scene {
     // Slider track
     const track = this.add.rectangle(x, y, config.WIDTH, config.HEIGHT, config.TRACK_COLOR)
       .setOrigin(0, 0.5);
+
+    // Touch-friendly track tap target (>= 44px tall) so iPad users can tap anywhere on the bar
+    const trackHitArea = this.add
+      .rectangle(x, y, config.WIDTH, 44, 0x000000, 0)
+      .setOrigin(0, 0.5)
+      .setInteractive({ useHandCursor: true });
+
+    const updateFromLocalX = (localX: number) => {
+      const minX = x;
+      const maxX = x + config.WIDTH;
+      const clampedX = Phaser.Math.Clamp(localX, minX, maxX);
+
+      this.sliderHandle.x = clampedX;
+
+      const normalizedValue = (clampedX - minX) / config.WIDTH;
+      const rawValue = 10 + normalizedValue * 90;
+      this.selectedAntCount = Math.round(rawValue / 5) * 5;
+
+      this.sliderValueText.setText(this.selectedAntCount.toString());
+    };
+
+    trackHitArea.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      const localX = pointer.x - this.configPanel.x;
+      updateFromLocalX(localX);
+    });
     
-    // Slider handle - use add.circle which returns Arc
+    // Slider handle - enlarged visual radius (18px) and 48x48px touch hit circle
     this.sliderHandle = this.add.circle(x, y, config.HANDLE_RADIUS, config.HANDLE_COLOR) as Phaser.GameObjects.Arc;
-    this.sliderHandle.setInteractive({ useHandCursor: true, draggable: true });
+    this.sliderHandle.setInteractive({
+      hitArea: new Phaser.Geom.Circle(config.HANDLE_RADIUS, config.HANDLE_RADIUS, config.HIT_RADIUS),
+      hitAreaCallback: Phaser.Geom.Circle.Contains,
+      useHandCursor: true,
+      draggable: true,
+    });
     
     // Value display
     this.sliderValueText = this.add.text(x + config.WIDTH + 20, y, '40', {
@@ -335,18 +378,7 @@ export class MenuScene extends Phaser.Scene {
     });
 
     this.sliderHandle.on('drag', (_pointer: Phaser.Input.Pointer, dragX: number) => {
-      const minX = x;
-      const maxX = x + config.WIDTH;
-      const clampedX = Phaser.Math.Clamp(dragX, minX, maxX);
-      
-      this.sliderHandle.x = clampedX;
-      
-      // Calculate ant count (10-100, step 5)
-      const normalizedValue = (clampedX - minX) / config.WIDTH;
-      const rawValue = 10 + normalizedValue * 90;
-      this.selectedAntCount = Math.round(rawValue / 5) * 5;
-      
-      this.sliderValueText.setText(this.selectedAntCount.toString());
+      updateFromLocalX(dragX);
     });
 
     this.sliderHandle.on('dragend', () => {
@@ -355,7 +387,7 @@ export class MenuScene extends Phaser.Scene {
     });
 
     // Add to panel
-    this.configPanel.add([track, this.sliderHandle, this.sliderValueText, minLabel, maxLabel]);
+    this.configPanel.add([track, trackHitArea, this.sliderHandle, this.sliderValueText, minLabel, maxLabel]);
 
     // Set initial position
     this.updateSliderPosition();
@@ -382,14 +414,14 @@ export class MenuScene extends Phaser.Scene {
   private createThemeSelector(x: number, y: number): void {
     const theme = THEME_CONFIG[this.selectedTheme];
     const themes: ThemeId[] = ['default', 'highContrast', 'blackWhite'];
-    const spacing = 35;
+    const spacing = 44;
 
     themes.forEach((themeId, index) => {
       const themeData = THEME_CONFIG[themeId];
       const yPos = y + index * spacing;
 
       // Radio button circle (outer ring only, no fill)
-      const radio = this.add.circle(x, yPos, 8)
+      const radio = this.add.circle(x, yPos, 9)
         .setStrokeStyle(2, Phaser.Display.Color.HexStringToColor(theme.uiColors.text).color)
         .setFillStyle(0x000000, 0);
 
@@ -398,13 +430,13 @@ export class MenuScene extends Phaser.Scene {
         .setVisible(themeId === this.selectedTheme);
 
       // Label
-      const label = this.add.text(x + 20, yPos, themeData.name, {
+      const label = this.add.text(x + 22, yPos, themeData.name, {
         fontSize: '18px',
         color: theme.uiColors.text,
       }).setOrigin(0, 0.5);
 
-      // Make interactive
-      const hitArea = this.add.rectangle(x, yPos, 200, spacing, 0x000000, 0)
+      // Make interactive (>= 44px tall touch target)
+      const hitArea = this.add.rectangle(x - 12, yPos, 240, spacing, 0x000000, 0)
         .setOrigin(0, 0.5)
         .setInteractive({ useHandCursor: true });
 
@@ -563,7 +595,11 @@ export class MenuScene extends Phaser.Scene {
   }
 
   shutdown(): void {
-    // Clean up resources
+    if (this.isShutDown) return;
+    this.isShutDown = true;
+    this.events.off(Phaser.Scenes.Events.DESTROY, this.shutdown, this);
+
+    // Clean up resources idempotently (SHUTDOWN and DESTROY may both fire)
     if (this.antRenderer) {
       this.antRenderer.destroy();
     }

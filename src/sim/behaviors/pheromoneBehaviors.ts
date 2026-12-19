@@ -63,6 +63,16 @@ const SAMPLE_DIRECTIONS = [
 ];
 
 /**
+ * Allocate a reusable GradientSamples buffer for zero-allocation hot-loop sampling.
+ */
+export function createGradientSamplesBuffer(): GradientSamples {
+  return {
+    samples: new Array<number>(SAMPLE_DIRECTIONS.length).fill(0),
+    maxConcentration: 0,
+  };
+}
+
+/**
  * Sample pheromone gradient in 8 compass directions
  * Returns normalized concentrations (max is capped at 1.0 for comparison)
  * 
@@ -70,25 +80,29 @@ const SAMPLE_DIRECTIONS = [
  * @param grid - Pheromone grid to sample from
  * @param type - Pheromone type to sense
  * @param sampleDistance - How far to sample in each direction (pixels)
+ * @param out - Optional reusable GradientSamples buffer to avoid per-frame allocations
  * @returns GradientSamples with readings in all 8 directions
  */
 export function samplePheromoneGradient(
   ant: Ant,
   grid: PheromoneGrid,
   type: PheromoneType,
-  sampleDistance: number
+  sampleDistance: number,
+  out?: GradientSamples
 ): GradientSamples {
-  const samples: number[] = [];
+  const result = out ?? createGradientSamplesBuffer();
+  const samples = result.samples;
   let maxConcentration = 0;
 
-  for (const direction of SAMPLE_DIRECTIONS) {
+  for (let i = 0; i < SAMPLE_DIRECTIONS.length; i++) {
+    const direction = SAMPLE_DIRECTIONS[i] ?? 0;
     // Sample position in this direction
     const sampleX = ant.x + Math.cos(direction) * sampleDistance;
     const sampleY = ant.y + Math.sin(direction) * sampleDistance;
 
     // Get pheromone strength at this location
     const strength = grid.sample(sampleX, sampleY, type);
-    samples.push(strength);
+    samples[i] = strength;
 
     // Track maximum concentration found
     if (strength > maxConcentration) {
@@ -97,12 +111,8 @@ export function samplePheromoneGradient(
   }
 
   // Normalize max concentration for comparison (cap at 1.0)
-  const normalizedMax = Math.min(maxConcentration, 1.0);
-
-  return {
-    samples,
-    maxConcentration: normalizedMax,
-  };
+  result.maxConcentration = Math.min(maxConcentration, 1.0);
+  return result;
 }
 
 /**

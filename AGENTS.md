@@ -20,7 +20,7 @@ npm run dev         # Local Vite server on port 3000 (headless, open: false)
 - `src/systems/` — Simulation update loops (`SimulationSystem`, `TraitEvolutionSystem`). **Zero Phaser imports** (enforced by Biome).
 - `src/render/` — Read-only procedural `Phaser.Graphics` renderers. See `src/render/AGENTS.md`.
 - `src/scenes/` — Phaser lifecycle, camera, input, and HUD (`MenuScene`, `MainScene`). See `src/scenes/AGENTS.md`.
-- `src/config.ts` — Centralized `as const` configuration constants (avoid magic numbers in logic).
+- `src/config/` — Domain-split `as const` config modules (`sim.ts`, `render.ts`, `ui.ts`, `themes.ts`, barrel `index.ts`). `src/sim/` and `src/systems/` import strictly from `config/sim`.
 - `docs/ARCHITECTURE.md`, `docs/BEHAVIOR.md`, `ROADMAP.md` — Authoritative design and phase documentation.
 
 ## Non-Obvious Invariants

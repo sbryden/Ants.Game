@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANT_CARRY_CONFIG, TRAIT_CONFIG } from '../../config';
+import { ANT_CARRY_CONFIG, TRAIT_CONFIG } from '../../config/sim';
 import { TraitEvolutionSystem } from '../../systems/TraitEvolutionSystem';
 import { Ant } from '../Ant';
 import { AntState } from '../AntState';

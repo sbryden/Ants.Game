@@ -1,7 +1,7 @@
 import { Ant } from '../Ant';
 import { AntState } from '../AntState';
 import { fallbackRandom, RandomFn } from '../prng';
-import { BEHAVIOR_CONFIG, ENERGY_CONFIG } from '../../config';
+import { BEHAVIOR_CONFIG, ENERGY_CONFIG } from '../../config/sim';
 
 /**
  * Behavior State Machine for ants

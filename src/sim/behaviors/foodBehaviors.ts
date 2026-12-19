@@ -7,7 +7,7 @@
 import { Ant } from '../Ant';
 import { FoodSource } from '../FoodSource';
 import { World } from '../World';
-import { FOOD_CONFIG, ANT_CARRY_CONFIG } from '../../config';
+import { FOOD_CONFIG, ANT_CARRY_CONFIG } from '../../config/sim';
 
 /**
  * Detect food sources within perception range

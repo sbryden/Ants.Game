@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PHEROMONE_CONFIG } from '../../config';
+import { PHEROMONE_CONFIG } from '../../config/sim';
 import { Ant } from '../Ant';
 import {
   calculateGradientDirection,

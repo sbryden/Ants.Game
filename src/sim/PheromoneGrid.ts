@@ -1,5 +1,5 @@
 import { PheromoneType } from './PheromoneType';
-import { PHEROMONE_CONFIG } from '../config';
+import { PHEROMONE_CONFIG } from '../config/sim';
 
 /**
  * PheromoneGrid manages pheromone storage and operations

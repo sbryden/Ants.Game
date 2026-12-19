@@ -1,6 +1,6 @@
 import { Ant } from './Ant';
 import { fallbackRandom, RandomFn } from './prng';
-import { COLONY_CONFIG, PERCEPTION_CONFIG } from '../config';
+import { COLONY_CONFIG, PERCEPTION_CONFIG } from '../config/sim';
 
 /**
  * Colony data structure
