@@ -86,6 +86,13 @@ export class TraitEvolutionSystem {
           increaseCarryCapacity(traits, TRAIT_CONFIG.TRAIT_INCREASE_RATE * 0.5);
         }
         break;
+
+      case AntState.DIGGING:
+        // Excavating tunnels specializes ants toward digging and building
+        activeTask = 'digging';
+        increaseTaskAffinity(traits, 'digging', TRAIT_CONFIG.TRAIT_INCREASE_RATE);
+        increaseTaskAffinity(traits, 'building', TRAIT_CONFIG.TRAIT_INCREASE_RATE * 0.25);
+        break;
     }
 
     // Decay unused task affinities toward baseline

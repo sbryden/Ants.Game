@@ -53,6 +53,10 @@ export class ObstacleRenderer {
     }
   }
 
+  public setVisible(visible: boolean): void {
+    this.graphics.setVisible(visible);
+  }
+
   /**
    * Clean up graphics resources
    */

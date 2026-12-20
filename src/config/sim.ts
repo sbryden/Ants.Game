@@ -90,6 +90,7 @@ export const ENERGY_CONFIG = {
     WANDERING: 1.0,
     FORAGING: 1.5,
     RETURNING: 1.0,
+    DIGGING: 2.0,
   },
 
   /**
@@ -506,4 +507,131 @@ export const TRAIT_CONFIG = {
    * 60 = once per second at 60 FPS
    */
   EVOLUTION_UPDATE_INTERVAL: 60,
+} as const;
+
+/**
+ * Underground colony configuration (Phase 7).
+ *
+ * Memory budget: uses a fixed 128 × 96 tile grid completely decoupled from the
+ * 102400 × 76800 expanded surface world:
+ * - tiles: Uint8Array (12,288 bytes)
+ * - chamberRoles: Uint8Array (12,288 bytes)
+ * - distanceToEntrance: Int16Array (24,576 bytes)
+ * - bfsQueue scratch: Int32Array (49,152 bytes)
+ * Total grid memory: ~96 KB (far below the 64 MB budget).
+ */
+export const UNDERGROUND_CONFIG = {
+  /** Underground grid width in tiles */
+  GRID_WIDTH: 128,
+
+  /** Underground grid height in tiles (depth) */
+  GRID_HEIGHT: 96,
+
+  /** World pixel size of each underground tile (pixel dimensions: 1536 × 1152) */
+  TILE_SIZE: 12,
+
+  /** Number of sky rows at the top of the side-view cross-section */
+  SURFACE_SKY_ROWS: 4,
+
+  /** Initial vertical shaft depth below the entrance (in tiles) */
+  INITIAL_SHAFT_DEPTH: 6,
+
+  /** Initial horizontal main tunnel length from the shaft (in tiles) */
+  INITIAL_TUNNEL_LENGTH: 7,
+
+  /** Half-width of the initial queen chamber (tiles) */
+  INITIAL_CHAMBER_HALF_W: 2,
+
+  /** Half-height of the initial queen chamber (tiles) */
+  INITIAL_CHAMBER_HALF_H: 1,
+
+  /** Horizontal offset from the entrance shaft to the initial storage alcove (tiles) */
+  INITIAL_STORAGE_OFFSET_X: -5,
+
+  /** Maximum number of ants placed underground at simulation start */
+  INITIAL_UNDERGROUND_ANTS: 4,
+
+  /** Maximum fraction of starting ants placed underground */
+  INITIAL_UNDERGROUND_MAX_RATIO: 0.2,
+
+  /** Distance threshold (surface px) for entrance proximity check */
+  ENTRANCE_PROXIMITY_SURFACE: 24,
+
+  /** Distance threshold (underground px) for entrance proximity check */
+  ENTRANCE_PROXIMITY_UNDERGROUND: 20,
+
+  /** Cooldown (seconds) before an ant can transition layers again */
+  TRANSITION_COOLDOWN: 3.0,
+
+  /** Per-second probability for an idle surface ant near entrance to enter underground */
+  ENTER_IDLE_CHANCE_PER_SEC: 0.15,
+
+  /** Per-second probability for a wandering surface ant near entrance to enter underground */
+  ENTER_WANDERING_CHANCE_PER_SEC: 0.2,
+
+  /** Per-second probability for an idle underground ant near entrance to exit to surface */
+  EXIT_IDLE_CHANCE_PER_SEC: 0.5,
+
+  /** Per-second probability for a wandering underground ant near entrance to exit to surface */
+  EXIT_WANDERING_CHANCE_PER_SEC: 0.8,
+
+  /** Soft target ratio of total colony population residing underground */
+  TARGET_UNDERGROUND_RATIO: 0.25,
+
+  /** Base duration (seconds) for an ant to excavate one dirt tile */
+  DIGGING_DURATION: 2.0,
+
+  /** Tile search radius when looking for a diggable dirt tile */
+  DIGGING_SEARCH_RADIUS_TILES: 4,
+
+  /** Base per-second chance for an idle underground ant to start digging (scaled by pressure & trait) */
+  BASE_DIG_CHANCE_PER_SEC: 0.35,
+
+  /** Probability of organically widening an adjacent dirt tile when completing a dig */
+  WIDEN_CHANCE: 0.25,
+
+  /** Probability of marking a dug tile directly as chamber when forming space */
+  ORGANIC_CHAMBER_CHANCE: 0.12,
+
+  /** Maximum fraction of diggable underground soil allowed to be excavated */
+  MAX_EXCAVATED_RATIO: 0.35,
+
+  /** Minimum passable 8-neighbors required to classify a tile as an emergent chamber */
+  CHAMBER_MIN_NEIGHBORS: 5,
+
+  /** Stored food capacity per storage chamber tile before expansion pressure peaks */
+  FOOD_STORAGE_PER_CHAMBER_TILE: 12,
+
+  /** Eggs supported per nursery chamber tile before expansion pressure peaks */
+  EGGS_PER_NURSERY_TILE: 2,
+
+  /** Underground ants supported per tunnel tile before widening pressure peaks */
+  ANTS_PER_TUNNEL_TILE: 0.6,
+
+  /** Queen food reserve threshold below which workers prioritize feeding her */
+  QUEEN_LOW_FOOD_THRESHOLD: 30,
+
+  /** Queen initial food reserve */
+  QUEEN_INITIAL_FOOD: 100,
+
+  /** Queen maximum food reserve */
+  QUEEN_MAX_FOOD: 200,
+
+  /** Food units consumed per egg laid */
+  QUEEN_FOOD_PER_EGG: 10,
+
+  /** Cooldown between eggs laid by the queen (seconds) */
+  QUEEN_EGG_INTERVAL: 10.0,
+
+  /** Amount of food a worker delivers to the queen per feeding */
+  QUEEN_FEED_AMOUNT: 15,
+
+  /** Distance (underground px) within which an ant can feed the queen */
+  QUEEN_FEED_RADIUS: 24,
+
+  /** Egg hatch duration placeholder for Phase 8 (seconds) */
+  EGG_HATCH_TIME: 30,
+
+  /** Hard cap on total eggs stored in the underground world */
+  MAX_EGGS: 60,
 } as const;

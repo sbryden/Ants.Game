@@ -98,6 +98,7 @@ function runScenario(params: {
     [AntState.WANDERING]: 0,
     [AntState.FORAGING]: 0,
     [AntState.RETURNING]: 0,
+    [AntState.DIGGING]: 0,
   };
 
   let gatheringSum = 0;

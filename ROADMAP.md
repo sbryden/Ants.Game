@@ -242,9 +242,11 @@ Exit criteria:
 * The system should allow ants to shift their effective specialization over time if colony needs change (e.g., temporary role drift or deliberate retraining). This is a "future feature" to keep Phase 6 focused and lightweight.
 * Deeper caste mechanics, lifecycle rules (e.g., queens/princesses spawning new castes), and caste-specific behaviors will be introduced in later phases when the simulation and pheromone systems are stable.
 
-## Phase 7 — Underground Colony System
+## Phase 7 — Underground Colony System ✅ **COMPLETE**
 
 **Goal:** Implement SimAnt-style side-view underground layer with automatic expansion.
+
+**Status:** ✅ **Complete** (`feat/underground-colony`, adapted onto `origin/main` with compact typed-array grid, dirty-flagged `CanvasTexture` rendering, 3-theme parity, BFS entrance navigation, deterministic RNG, and iPad Touch HUD toggle).
 
 ### Overview
 
@@ -382,7 +384,7 @@ Updated files:
 * ✅ Ants dig tunnels automatically based on needs
 * ✅ Chambers emerge naturally (food storage, nursery)
 * ✅ Both layers simulate simultaneously
-* ✅ 'U' key toggles between views smoothly
+* ✅ 'U' key (and Touch HUD button) toggles between views smoothly
 * ✅ Performance stable with dual simulation
 
 ## Phase 8 — Full Brood Lifecycle

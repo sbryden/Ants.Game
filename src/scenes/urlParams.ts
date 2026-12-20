@@ -74,5 +74,10 @@ export function parseStartupParams(search: string): StartupParams {
     config.speed = speed;
   }
 
+  const rawLayer = params.get('layer')?.trim().toLowerCase();
+  if (rawLayer === 'surface' || rawLayer === 'underground') {
+    config.layer = rawLayer;
+  }
+
   return { scene, config };
 }

@@ -38,6 +38,13 @@ export class Ant {
   // Trait system - ant specialization profile
   public traits: AntTraits;
 
+  // Underground layer & digging state
+  public currentLayer: 'surface' | 'underground' = 'surface';
+  public timeSinceLayerTransition: number = 0;
+  public digTargetX: number = -1;
+  public digTargetY: number = -1;
+  public undergroundGoal: 'none' | 'exit' | 'queen' | 'dig' = 'none';
+
   // Extension points for future systems (not yet implemented)
   // These will remain unused until Phase 2+
   // TODO: Add pheromone detection data structure

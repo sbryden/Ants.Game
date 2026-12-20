@@ -3,6 +3,8 @@ import { Ant } from './Ant';
 import { Obstacle } from './Obstacle';
 import { FoodSource } from './FoodSource';
 import { PheromoneGrid } from './PheromoneGrid';
+import { Entrance } from './Entrance';
+import { UndergroundWorld } from './UndergroundWorld';
 import { createSeededRandom, DEFAULT_SIM_SEED, RandomFn } from './prng';
 import { PHEROMONE_CONFIG, FOOD_CONFIG, COLONY_CONFIG } from '../config/sim';
 
@@ -20,6 +22,8 @@ export class World {
   public obstacles: Obstacle[];
   public pheromoneGrid: PheromoneGrid;
   public foodSources: FoodSource[] = [];
+  public entrance: Entrance | null = null;
+  public undergroundWorld: UndergroundWorld | null = null;
   private nextAntId: number;
   private nextFoodSourceId: number;
   private cachedAnts: Ant[];

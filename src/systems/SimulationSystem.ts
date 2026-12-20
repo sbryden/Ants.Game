@@ -1,4 +1,10 @@
-import { COLONY_CONFIG, FOOD_CONFIG, PERCEPTION_CONFIG, WORLD_CONFIG } from '../config/sim';
+import {
+  COLONY_CONFIG,
+  FOOD_CONFIG,
+  PERCEPTION_CONFIG,
+  UNDERGROUND_CONFIG,
+  WORLD_CONFIG,
+} from '../config/sim';
 import { Ant } from '../sim/Ant';
 import { AntState } from '../sim/AntState';
 import {
@@ -24,22 +30,29 @@ import {
   isAtFoodSource,
   isCarryingFull,
 } from '../sim/behaviors/foodBehaviors';
+import { processLayerTransition } from '../sim/behaviors/layerTransitions';
+import { createEntrance } from '../sim/Entrance';
+import { Colony } from '../sim/Colony';
+import { UndergroundWorld } from '../sim/UndergroundWorld';
 import { World } from '../sim/World';
+import { ColonyExpansionNeeds } from './DiggingSystem';
 import { MetabolismSystem } from './MetabolismSystem';
 import { PheromoneSystem } from './PheromoneSystem';
 import { TraitEvolutionSystem } from './TraitEvolutionSystem';
+import { UndergroundSystem } from './UndergroundSystem';
 
 /**
- * SimulationSystem orchestrates the deterministic simulation update loop.
- * Delegates pheromone, metabolism, and trait evolution to focused sub-systems
- * so new Phase 7/8 systems (UndergroundWorld, DiggingSystem, BroodSystem) plug in cleanly.
+ * SimulationSystem orchestrates the deterministic dual-layer simulation loop
+ * (surface foraging world + side-view underground colony).
  */
 export class SimulationSystem {
   private world: World;
+  private undergroundWorld: UndergroundWorld | null = null;
   private transitionConfig: StateTransitionConfig;
   private pheromoneSystem: PheromoneSystem;
   private metabolismSystem: MetabolismSystem;
   private traitEvolutionSystem: TraitEvolutionSystem;
+  private undergroundSystem: UndergroundSystem;
   private deadAntsScratch: Ant[] = [];
 
   constructor(world: World) {
@@ -48,10 +61,19 @@ export class SimulationSystem {
     this.pheromoneSystem = new PheromoneSystem(world);
     this.metabolismSystem = new MetabolismSystem();
     this.traitEvolutionSystem = new TraitEvolutionSystem(world);
+    this.undergroundSystem = new UndergroundSystem();
+  }
+
+  public getUndergroundWorld(): UndergroundWorld | null {
+    return this.undergroundWorld;
+  }
+
+  public getExpansionNeeds(): ColonyExpansionNeeds | null {
+    return this.undergroundWorld ? this.undergroundSystem.getExpansionNeeds() : null;
   }
 
   /**
-   * Main simulation tick - advances simulation by deltaTime seconds.
+   * Main simulation tick - advances both surface and underground layers by deltaTime seconds.
    * Deterministic given identical initial state, world seed, and deltaTime.
    */
   public tick(deltaTime: number): void {
@@ -63,8 +85,16 @@ export class SimulationSystem {
     const ants = this.world.getAllAnts();
     this.deadAntsScratch.length = 0;
 
+    let undergroundAntCount = 0;
+    for (let i = 0; i < ants.length; i++) {
+      if (ants[i]?.currentLayer === 'underground') {
+        undergroundAntCount++;
+      }
+    }
+    const undergroundRatio = ants.length > 0 ? undergroundAntCount / ants.length : 0;
+
     for (const ant of ants) {
-      const isDead = this.updateAntBehavior(ant, deltaTime);
+      const isDead = this.updateAntBehavior(ant, deltaTime, undergroundRatio);
       if (isDead) {
         this.deadAntsScratch.push(ant);
       }
@@ -72,6 +102,46 @@ export class SimulationSystem {
 
     for (const ant of this.deadAntsScratch) {
       this.world.removeAnt(ant);
+    }
+
+    // Process bidirectional layer transitions through the shared entrance
+    const entrance = this.world.entrance;
+    const undergroundWorld = this.undergroundWorld;
+    if (entrance && undergroundWorld) {
+      let currentUnderground = 0;
+      const livingAnts = this.world.getAllAnts();
+      for (let i = 0; i < livingAnts.length; i++) {
+        if (livingAnts[i]?.currentLayer === 'underground') {
+          currentUnderground++;
+        }
+      }
+
+      for (const ant of livingAnts) {
+        const colony = this.world.getColony(ant.colonyId);
+        if (!colony) continue;
+        const ratio = livingAnts.length > 0 ? currentUnderground / livingAnts.length : 0;
+        const prevLayer = ant.currentLayer;
+        if (
+          processLayerTransition(ant, entrance, colony, deltaTime, ratio, this.world.rng)
+        ) {
+          if (prevLayer === 'surface' && ant.currentLayer === 'underground') {
+            currentUnderground++;
+          } else if (prevLayer === 'underground' && ant.currentLayer === 'surface') {
+            currentUnderground = Math.max(0, currentUnderground - 1);
+          }
+        }
+      }
+
+      const homeColony = colonies[0];
+      if (homeColony) {
+        this.undergroundSystem.updateWorld(
+          deltaTime,
+          homeColony,
+          undergroundWorld,
+          currentUnderground,
+          this.world.rng
+        );
+      }
     }
 
     this.pheromoneSystem.update(deltaTime);
@@ -111,12 +181,13 @@ export class SimulationSystem {
   }
 
   /**
-   * Update a single ant's behavior and state.
+   * Update a single ant's timing, metabolism, and layer-specific behavior.
    * Returns true if the ant dies this tick.
    */
-  private updateAntBehavior(ant: Ant, deltaTime: number): boolean {
+  private updateAntBehavior(ant: Ant, deltaTime: number, undergroundRatio: number): boolean {
     ant.timeSinceDirectionChange += deltaTime;
     ant.timeInCurrentState += deltaTime;
+    ant.timeSinceLayerTransition += deltaTime;
 
     const colony = this.world.getColony(ant.colonyId);
     if (!colony) return false;
@@ -126,6 +197,26 @@ export class SimulationSystem {
       return true;
     }
 
+    if (ant.currentLayer === 'underground' && this.undergroundWorld) {
+      this.undergroundSystem.updateAnt(
+        ant,
+        colony,
+        deltaTime,
+        this.undergroundWorld,
+        undergroundRatio,
+        this.metabolismSystem,
+        this.world.rng
+      );
+      return ant.energy <= 0;
+    }
+
+    return this.updateSurfaceAntBehavior(ant, colony, deltaTime);
+  }
+
+  /**
+   * Surface-layer FSM, foraging, pheromone following, obstacle avoidance, and deposition.
+   */
+  private updateSurfaceAntBehavior(ant: Ant, colony: Colony, deltaTime: number): boolean {
     const newState = evaluateStateTransition(ant, deltaTime, this.transitionConfig, this.world.rng);
     if (newState !== ant.state) {
       changeState(ant, newState);
@@ -212,7 +303,7 @@ export class SimulationSystem {
   }
 
   /**
-   * Initialize world with a colony, initial ants, and starter food sources.
+   * Initialize surface colony, underground world (fixed compact grid), queen, starter ants, and food.
    */
   public initializeWorld(antCount?: number): void {
     const count = antCount ?? WORLD_CONFIG.INITIAL_ANT_COUNT;
@@ -220,17 +311,51 @@ export class SimulationSystem {
     const colony = this.world.createColony(this.world.width / 2, this.world.height / 2);
     const baseMovement = this.metabolismSystem.getBaseMovementConfig();
 
+    const tileSize = UNDERGROUND_CONFIG.TILE_SIZE;
+    const entranceGridX = Math.floor(UNDERGROUND_CONFIG.GRID_WIDTH / 2);
+    const entranceGridY = UNDERGROUND_CONFIG.SURFACE_SKY_ROWS;
+    const entrance = createEntrance(
+      colony.x,
+      colony.y,
+      entranceGridX * tileSize + tileSize * 0.5,
+      entranceGridY * tileSize + tileSize * 0.5,
+      COLONY_CONFIG.ENTRANCE_RADIUS
+    );
+
+    const undergroundWorld = new UndergroundWorld(
+      UNDERGROUND_CONFIG.GRID_WIDTH,
+      UNDERGROUND_CONFIG.GRID_HEIGHT,
+      tileSize,
+      entrance
+    );
+    const queen = undergroundWorld.spawnQueen(colony.id);
+
+    this.world.entrance = entrance;
+    this.world.undergroundWorld = undergroundWorld;
+    this.undergroundWorld = undergroundWorld;
+
+    const initialUndergroundCount = Math.min(
+      UNDERGROUND_CONFIG.INITIAL_UNDERGROUND_ANTS,
+      Math.floor(count * UNDERGROUND_CONFIG.INITIAL_UNDERGROUND_MAX_RATIO)
+    );
+
     for (let i = 0; i < count; i++) {
       const ant = this.world.spawnAnt(colony);
-      applyRandomWander(ant, baseMovement, this.world.rng);
+      if (i < initialUndergroundCount) {
+        ant.currentLayer = 'underground';
+        ant.x = queen.x + (this.world.rng() - 0.5) * tileSize * 2;
+        ant.y = queen.y + (this.world.rng() - 0.5) * tileSize;
+        ant.state = AntState.IDLE;
+        ant.timeSinceLayerTransition = UNDERGROUND_CONFIG.TRANSITION_COOLDOWN;
+      } else {
+        applyRandomWander(ant, baseMovement, this.world.rng);
+      }
     }
 
     if (
       this.world.width > WORLD_CONFIG.EXPANDED_WORLD_THRESHOLD_WIDTH ||
       this.world.height > WORLD_CONFIG.EXPANDED_WORLD_THRESHOLD_HEIGHT
     ) {
-      // Spawn starter food sources near the colony so ant foraging and pheromone
-      // trails work right away just like in the original play area
       for (let i = 0; i < FOOD_CONFIG.EXPANDED_STARTER_NEAR_COUNT; i++) {
         this.world.spawnFoodSourceNear(
           colony.x,
@@ -240,7 +365,6 @@ export class SimulationSystem {
         );
       }
 
-      // Spawn additional food sources across the expanded 100× world
       for (let i = 0; i < FOOD_CONFIG.EXPANDED_STARTER_FAR_COUNT; i++) {
         this.world.spawnFoodSource();
       }

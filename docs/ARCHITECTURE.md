@@ -88,10 +88,10 @@ This project follows a **simulation-first architecture** with strict separation 
 **CRITICAL:** This directory contains pure simulation logic with **NO Phaser dependencies**.
 
 Contains:
-- Entity data structures (`Ant`, `Colony`, `FoodSource`, `Obstacle`)
-- Pure behavior functions (movement, perception, state transitions)
+- Entity data structures (`Ant`, `Colony`, `FoodSource`, `Obstacle`, `Queen`, `Egg`, `Entrance`, `TileType`)
+- Pure behavior functions (movement, perception, state transitions, `layerTransitions`, `diggingBehaviors`)
 - Deterministic seeded PRNG (`prng.ts`)
-- Grid-based systems (`PheromoneGrid`, `World`)
+- Grid-based systems (`PheromoneGrid`, `World`, `UndergroundWorld` with compact flat `Uint8Array`/`Int16Array` buffers and lazy BFS entrance navigation)
 - Trait profiles and derived role labels (`traits/`)
 - Enums and state definitions
 
@@ -105,18 +105,20 @@ Rules:
 Orchestrates simulation updates and coordinates pure domain sub-systems.
 
 Contains:
-- `SimulationSystem` — Thin deterministic tick orchestrator
+- `SimulationSystem` — Thin deterministic dual-layer tick orchestrator (surface + underground)
+- `UndergroundSystem` — Underground ant navigation (BFS distance-to-entrance gradient), queen feeding/egg-laying, and tunnel wall sliding
+- `DiggingSystem` — Colony expansion need assessment (storage, nursery, tunnel congestion, queen) with diminishing returns
 - `PheromoneSystem` — Grid decay/diffusion, state-based deposition, and zero-allocation trait-aware trail guidance
 - `MetabolismSystem` — Energy consumption, colony feeding, and speed scaling
-- `TraitEvolutionSystem` — Periodic trait specialization and decay
+- `TraitEvolutionSystem` — Periodic trait specialization and decay (including digging/building affinity)
 
 ### `/render` — Rendering Layer
 
 Phaser-specific visualization code that reads simulation state.
 
 Contains:
-- Renderer classes (`AntRenderer`, `ColonyRenderer`, `PheromoneRenderer`, etc.)
-- Procedural graphics drawing
+- Renderer classes (`AntRenderer`, `ColonyRenderer`, `PheromoneRenderer`, `UndergroundRenderer`, `QueenRenderer`, `EggRenderer`, etc.)
+- Procedural graphics drawing (and dirty-flagged `CanvasTexture` terrain for `UndergroundRenderer`)
 - Visual effects and animations
 - Theme-based color management
 
@@ -165,8 +167,8 @@ User Input → Scene
 
 All tunable parameters live in domain modules under `src/config/` (re-exported via `src/config/index.ts`):
 
-- `src/config/sim.ts` — Pure simulation constants (`WORLD_CONFIG`, `MOVEMENT_CONFIG`, `ENERGY_CONFIG`, `BEHAVIOR_CONFIG`, `COLONY_CONFIG`, `PERCEPTION_CONFIG`, `PHEROMONE_CONFIG`, `PHEROMONE_BEHAVIOR_CONFIG`, `FOOD_CONFIG`, `ANT_CARRY_CONFIG`, `TRAIT_CONFIG`) — imported directly by `src/sim/` and `src/systems/` (enforced by Biome)
-- `src/config/render.ts` — Canvas and renderer constants (`PHASER_CONFIG`, `ANT_RENDER_CONFIG`, `RENDER_CONFIG`, `COLONY_RENDER_CONFIG`, `FOOD_RENDER_CONFIG`)
+- `src/config/sim.ts` — Pure simulation constants (`WORLD_CONFIG`, `MOVEMENT_CONFIG`, `ENERGY_CONFIG`, `BEHAVIOR_CONFIG`, `COLONY_CONFIG`, `PERCEPTION_CONFIG`, `PHEROMONE_CONFIG`, `PHEROMONE_BEHAVIOR_CONFIG`, `FOOD_CONFIG`, `ANT_CARRY_CONFIG`, `TRAIT_CONFIG`, `UNDERGROUND_CONFIG`) — imported directly by `src/sim/` and `src/systems/` (enforced by Biome)
+- `src/config/render.ts` — Canvas and renderer constants (`PHASER_CONFIG`, `ANT_RENDER_CONFIG`, `RENDER_CONFIG`, `COLONY_RENDER_CONFIG`, `FOOD_RENDER_CONFIG`, `UNDERGROUND_RENDER_CONFIG`)
 - `src/config/ui.ts` — HUD, touch targets, diagnostics, and menu layout (`SCENE_CONFIG`, `MENU_CONFIG`)
 - `src/config/themes.ts` — Color schemes (`THEME_CONFIG`: `default`, `highContrast`, `blackWhite`)
 

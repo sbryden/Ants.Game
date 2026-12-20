@@ -144,3 +144,32 @@ export const FOOD_RENDER_CONFIG = {
    */
   FOOD_BORDER_WIDTH: 2,
 } as const;
+
+/**
+ * Underground side-view rendering configuration
+ */
+export const UNDERGROUND_RENDER_CONFIG = {
+  /** Depth for terrain CanvasTexture image */
+  TERRAIN_DEPTH: 1,
+
+  /** Depth for food storage piles and digging progress overlays */
+  OVERLAY_DEPTH: 4,
+
+  /** Depth for eggs */
+  EGG_DEPTH: 5,
+
+  /** Depth for the queen */
+  QUEEN_DEPTH: 6,
+
+  /** Depth for ants (both surface and underground) */
+  ANT_DEPTH: 10,
+
+  /** Queen body radius in pixels */
+  QUEEN_RADIUS: 8,
+
+  /** Egg radius in pixels */
+  EGG_RADIUS: 2.5,
+
+  /** Texture resolution in canvas pixels per tile (128×6 = 768, 96×6 = 576) */
+  PIXELS_PER_TILE: 6,
+} as const;

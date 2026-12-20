@@ -35,10 +35,14 @@ export class AntRenderer {
   }
 
   /**
-   * Render all ants to the screen
+   * Render all ants belonging to the active layer
    * Called each frame from the update loop
    */
-  public render(ants: Ant[], traitVisualizationEnabled?: boolean): void {
+  public render(
+    ants: Ant[],
+    traitVisualizationEnabled?: boolean,
+    layer: 'surface' | 'underground' = 'surface'
+  ): void {
     // Update trait visualization mode if provided
     if (traitVisualizationEnabled !== undefined) {
       this.traitVisualizationEnabled = traitVisualizationEnabled;
@@ -48,7 +52,9 @@ export class AntRenderer {
     this.graphics.clear();
 
     for (const ant of ants) {
-      this.drawAnt(ant);
+      if (ant.currentLayer === layer) {
+        this.drawAnt(ant);
+      }
     }
   }
 
@@ -83,6 +89,7 @@ export class AntRenderer {
         [AntState.WANDERING]: 'wandering',
         [AntState.FORAGING]: 'foraging',
         [AntState.RETURNING]: 'returning',
+        [AntState.DIGGING]: 'digging',
       };
       const colorKey = stateColorMap[ant.state] || 'wandering';
       bodyColor = this.theme.antColors[colorKey];
