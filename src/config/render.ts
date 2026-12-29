@@ -172,4 +172,14 @@ export const UNDERGROUND_RENDER_CONFIG = {
 
   /** Texture resolution in canvas pixels per tile (128×6 = 768, 96×6 = 576) */
   PIXELS_PER_TILE: 6,
+
+  /** Default zoom level when switching into the Underground cross-section view */
+  DEFAULT_ZOOM: 1.8,
+
+  /** Stored food amount representing a full mound visualization in the storage chamber */
+  FOOD_PILE_FULL_AMOUNT: 120,
+
+  /** Thresholds for secondary stored-food mounds */
+  FOOD_PILE_SECOND_THRESHOLD: 25,
+  FOOD_PILE_THIRD_THRESHOLD: 60,
 } as const;

@@ -359,7 +359,7 @@ export class TouchHud {
     );
 
     // Lay out toolbar buttons right-to-left, wrapping to a second row on narrow viewports
-    const minLeftMargin = compact ? cfg.MARGIN_X : 210;
+    const minLeftMargin = compact ? cfg.MARGIN_X : 240;
     let cursorRight = width - cfg.MARGIN_X - cfg.TOGGLE_WIDTH - cfg.BUTTON_GAP;
     let rowY = topRowY;
     let minBarLeft = cursorRight;
@@ -471,7 +471,7 @@ export class TouchHud {
       this.styleButton(layerBtn, isUnderground, 0x704214);
     }
     this.titleText.setText(
-      state.activeLayer === 'underground' ? 'Ants! — Underground' : SCENE_CONFIG.TITLE.TEXT
+      state.activeLayer === 'underground' ? 'Ants! (Nest)' : SCENE_CONFIG.TITLE.TEXT
     );
 
     const brushBtn = this.buttons.brush;

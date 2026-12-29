@@ -527,21 +527,27 @@ export class UndergroundWorld {
     }
 
     const queenGrid = this.worldToGrid(this.queen.x, this.queen.y);
+    const tileSize = this.tileSize;
+    const halfTile = tileSize * 0.5;
+    const eggSpacing = tileSize * 0.4;
     let chosenX = -1;
     let chosenY = -1;
     let nurseryMatchCount = 0;
 
-    // Prefer an unoccupied nursery tile if any exist
+    // Prefer an unoccupied nursery tile if any exist (inline coordinate math: zero allocations)
     if (this.nurseryTileCount > 0) {
-      for (let y = UNDERGROUND_CONFIG.SURFACE_SKY_ROWS + 1; y < this.height; y++) {
+      const startY = UNDERGROUND_CONFIG.SURFACE_SKY_ROWS + 1;
+      for (let y = startY; y < this.height; y++) {
+        const py = y * tileSize + halfTile;
+        const rowOffset = y * this.width;
         for (let x = 0; x < this.width; x++) {
-          if (this.getChamberRole(x, y) !== ChamberRole.NURSERY) continue;
-          const pos = this.gridToWorld(x, y);
-          if (!this.hasEggNear(pos.x, pos.y, this.tileSize * 0.4)) {
+          if ((this.chamberRoles[rowOffset + x] as ChamberRole) !== ChamberRole.NURSERY) continue;
+          const px = x * tileSize + halfTile;
+          if (!this.hasEggNear(px, py, eggSpacing)) {
             nurseryMatchCount++;
             if (nurseryMatchCount === 1 || rng() < 1 / nurseryMatchCount) {
-              chosenX = pos.x;
-              chosenY = pos.y;
+              chosenX = px;
+              chosenY = py;
             }
           }
         }
@@ -556,10 +562,11 @@ export class UndergroundWorld {
             const tx = queenGrid.x + dx;
             const ty = queenGrid.y + dy;
             if (this.getTile(tx, ty) !== TileType.CHAMBER) continue;
-            const pos = this.gridToWorld(tx, ty);
-            if (!this.hasEggNear(pos.x, pos.y, this.tileSize * 0.4)) {
-              chosenX = pos.x;
-              chosenY = pos.y;
+            const px = tx * tileSize + halfTile;
+            const py = ty * tileSize + halfTile;
+            if (!this.hasEggNear(px, py, eggSpacing)) {
+              chosenX = px;
+              chosenY = py;
             }
           }
         }

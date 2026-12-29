@@ -42,8 +42,10 @@ export function shouldEnterUnderground(
   // Bias strongly against adding more ants when underground population is already at target
   const capacityScale =
     undergroundRatio >= UNDERGROUND_CONFIG.TARGET_UNDERGROUND_RATIO
-      ? 0.05
-      : 1.0 - (undergroundRatio / UNDERGROUND_CONFIG.TARGET_UNDERGROUND_RATIO) * 0.5;
+      ? UNDERGROUND_CONFIG.ENTER_OVER_CAPACITY_SCALE
+      : 1.0 -
+        (undergroundRatio / UNDERGROUND_CONFIG.TARGET_UNDERGROUND_RATIO) *
+          UNDERGROUND_CONFIG.ENTER_CAPACITY_REDUCTION;
 
   switch (ant.state) {
     case AntState.IDLE:
@@ -76,7 +78,9 @@ export function shouldExitToSurface(
 
   // Encourage exiting when underground is fuller than target ratio
   const overflowBoost =
-    undergroundRatio > UNDERGROUND_CONFIG.TARGET_UNDERGROUND_RATIO ? 2.0 : 1.0;
+    undergroundRatio > UNDERGROUND_CONFIG.TARGET_UNDERGROUND_RATIO
+      ? UNDERGROUND_CONFIG.EXIT_OVERFLOW_BOOST
+      : 1.0;
 
   switch (ant.state) {
     case AntState.IDLE:

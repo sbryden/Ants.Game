@@ -66,7 +66,7 @@ export class MainScene extends Phaser.Scene {
   private undergroundCameraState: { centerX: number; centerY: number; zoom: number } = {
     centerX: (UNDERGROUND_CONFIG.GRID_WIDTH * UNDERGROUND_CONFIG.TILE_SIZE) / 2,
     centerY: UNDERGROUND_CONFIG.SURFACE_SKY_ROWS * UNDERGROUND_CONFIG.TILE_SIZE + 96,
-    zoom: 1.8,
+    zoom: UNDERGROUND_RENDER_CONFIG.DEFAULT_ZOOM,
   };
   private lastTickMs: number = 0;
   private lastBorderZoom: number = -1;
@@ -143,7 +143,7 @@ export class MainScene extends Phaser.Scene {
       this.undergroundCameraState = {
         centerX: undergroundWorld.entrance.undergroundX + undergroundWorld.tileSize * 3,
         centerY: undergroundWorld.entrance.undergroundY + undergroundWorld.tileSize * 7,
-        zoom: 1.8,
+        zoom: UNDERGROUND_RENDER_CONFIG.DEFAULT_ZOOM,
       };
     }
 
@@ -156,7 +156,10 @@ export class MainScene extends Phaser.Scene {
       onCameraChange: () => {
         this.touchHud?.setZoomLevel(this.cameras.main.zoom);
       },
-      onCenterRequested: () => this.centerOnColony(this.activeLayer === 'underground' ? 1.8 : 1.0),
+      onCenterRequested: () =>
+        this.centerOnColony(
+          this.activeLayer === 'underground' ? UNDERGROUND_RENDER_CONFIG.DEFAULT_ZOOM : 1.0
+        ),
     });
 
     // Dedicated non-zooming HUD camera + collapsible Touch HUD (>= 44x44px hit targets)
@@ -177,11 +180,14 @@ export class MainScene extends Phaser.Scene {
         onReturnToMenu: () => this.returnToMenu(),
         onZoomIn: () => this.cameraController.zoomByFactor(1 + CAMERA_CONFIG.BUTTON_ZOOM_STEP),
         onZoomOut: () => this.cameraController.zoomByFactor(1 - CAMERA_CONFIG.BUTTON_ZOOM_STEP),
-        onResetView: () => this.centerOnColony(this.activeLayer === 'underground' ? 1.8 : 1.0),
+        onResetView: () =>
+          this.centerOnColony(
+            this.activeLayer === 'underground' ? UNDERGROUND_RENDER_CONFIG.DEFAULT_ZOOM : 1.0
+          ),
         onCenterColony: () => {
           const targetZoom =
             this.activeLayer === 'underground'
-              ? 1.8
+              ? UNDERGROUND_RENDER_CONFIG.DEFAULT_ZOOM
               : this.cameras.main.zoom < 0.25
                 ? 1.0
                 : undefined;
@@ -356,9 +362,14 @@ export class MainScene extends Phaser.Scene {
     const idx = BRUSH_ORDER.indexOf(this.brushMode);
     this.brushMode = BRUSH_ORDER[(idx + 1) % BRUSH_ORDER.length] ?? 'OFF';
 
-    // Automatically turn on pheromone overlay when picking a pheromone brush so strokes are visible
-    if (this.brushMode !== 'OFF' && !this.pheromoneRenderer.isVisible()) {
-      this.pheromoneRenderer.setVisible(true);
+    // Automatically enable surface pheromone overlay when picking a brush without leaking it underground
+    if (this.brushMode !== 'OFF') {
+      this.pheromonesVisibleOnSurface = true;
+      if (this.activeLayer === 'surface') {
+        this.pheromoneRenderer.setVisible(true);
+      } else {
+        this.touchHud.showToast('Pheromone brush applies to Surface view');
+      }
     }
 
     this.syncHudAndStatus();
@@ -569,13 +580,15 @@ export class MainScene extends Phaser.Scene {
       const b = hex & 0xff;
 
       if (r < 80 && g < 80 && b < 80) return 'Dark Gray';
-      if (r > 200 && g > 200 && b > 200) return 'White';
+      if (r > 235 && g > 235 && b > 235) return 'White';
       if (Math.abs(r - g) < 30 && Math.abs(g - b) < 30) {
         if (r < 100) return 'Dark Gray';
-        if (r < 150) return 'Gray';
+        if (r < 180) return 'Gray';
         return 'Light Gray';
       }
       if (r > g && r > b) {
+        if (g > 200 && b < 110) return 'Yellow';
+        if (g > 130 && b >= 85 && b <= 130) return 'Tan';
         if (g > 100 && b < 100) return 'Orange';
         if (b > 100) return 'Pink';
         return 'Red';

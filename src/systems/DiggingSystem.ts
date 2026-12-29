@@ -91,18 +91,20 @@ export class DiggingSystem {
         : 0;
 
     // Gentle baseline expansion so starter colonies visibly carve new tunnels even early on
-    const baseline = 0.25;
+    const baseline = UNDERGROUND_CONFIG.BASELINE_EXPANSION_PRESSURE;
+    const threshold = UNDERGROUND_CONFIG.NEED_ASSIGN_THRESHOLD;
     const maxNeed = Math.max(storageNeed, nurseryNeed, tunnelNeed, queenNeed, baseline);
 
     let topNeed = ChamberRole.NONE;
-    if (storageNeed >= nurseryNeed && storageNeed >= queenNeed && storageNeed >= 0.35) {
+    if (undergroundWorld.nurseryTileCount === 0 && undergroundWorld.eggs.length > 0) {
+      // Ensure the colony establishes at least one nursery tile even when food storage is full
+      topNeed = ChamberRole.NURSERY;
+    } else if (nurseryNeed > storageNeed && nurseryNeed >= queenNeed && nurseryNeed >= threshold) {
+      topNeed = ChamberRole.NURSERY;
+    } else if (storageNeed >= nurseryNeed && storageNeed >= queenNeed && storageNeed >= threshold) {
       topNeed = ChamberRole.STORAGE;
-    } else if (nurseryNeed >= queenNeed && nurseryNeed >= 0.35) {
-      topNeed = ChamberRole.NURSERY;
-    } else if (queenNeed >= 0.35) {
+    } else if (queenNeed >= threshold) {
       topNeed = ChamberRole.QUEEN;
-    } else if (undergroundWorld.nurseryTileCount === 0 && undergroundWorld.eggs.length > 0) {
-      topNeed = ChamberRole.NURSERY;
     }
 
     this.cachedNeeds.storageNeed = storageNeed;

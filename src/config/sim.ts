@@ -581,11 +581,44 @@ export const UNDERGROUND_CONFIG = {
   /** Base duration (seconds) for an ant to excavate one dirt tile */
   DIGGING_DURATION: 2.0,
 
-  /** Tile search radius when looking for a diggable dirt tile */
-  DIGGING_SEARCH_RADIUS_TILES: 4,
+  /** Tile search radius when looking for a diggable dirt tile (1 = immediate adjacent frontier, no teleporting) */
+  DIGGING_SEARCH_RADIUS_TILES: 1,
 
   /** Base per-second chance for an idle underground ant to start digging (scaled by pressure & trait) */
-  BASE_DIG_CHANCE_PER_SEC: 0.35,
+  BASE_DIG_CHANCE_PER_SEC: 0.55,
+
+  /** Baseline expansion pressure so starter colonies carve tunnels gradually */
+  BASELINE_EXPANSION_PRESSURE: 0.25,
+
+  /** Minimum need pressure threshold required to tag emergent chambers with a specific role */
+  NEED_ASSIGN_THRESHOLD: 0.35,
+
+  /** Backoff multiplier applied to queen egg timer when chambers are temporarily full */
+  EGG_RETRY_BACKOFF_FACTOR: 0.5,
+
+  /** Probability scaling applied when underground is at or above TARGET_UNDERGROUND_RATIO */
+  ENTER_OVER_CAPACITY_SCALE: 0.05,
+
+  /** Max reduction applied to enter chance as population approaches TARGET_UNDERGROUND_RATIO */
+  ENTER_CAPACITY_REDUCTION: 0.5,
+
+  /** Exit probability boost when underground population exceeds TARGET_UNDERGROUND_RATIO */
+  EXIT_OVERFLOW_BOOST: 2.0,
+
+  /** Seconds between direction picks for wandering underground ants */
+  WANDER_STEP_INTERVAL: 0.45,
+
+  /** Energy threshold above which surplus idle underground ants climb up to forage */
+  EXIT_TO_FORAGE_ENERGY: 80,
+
+  /** Per-second probability for surplus well-fed idle underground ants to switch to foraging */
+  EXIT_TO_FORAGE_CHANCE_PER_SEC: 0.4,
+
+  /** Velocity damping factor when sliding/bouncing off a dirt tile wall */
+  WALL_BOUNCE_FACTOR: -0.3,
+
+  /** Minimum bounce speed (px/s) when redirecting off a tunnel dead-end */
+  WALL_REDIRECT_MIN_SPEED: 15,
 
   /** Probability of organically widening an adjacent dirt tile when completing a dig */
   WIDEN_CHANCE: 0.25,

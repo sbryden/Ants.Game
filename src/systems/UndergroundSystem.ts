@@ -60,6 +60,10 @@ export class UndergroundSystem {
         const egg = undergroundWorld.layEgg(queen.colonyId, rng);
         if (egg) {
           queen.layEgg();
+        } else {
+          // Back off retries so full chambers never trigger a 60 Hz full-grid scan
+          queen.timeSinceLastEgg =
+            UNDERGROUND_CONFIG.QUEEN_EGG_INTERVAL * UNDERGROUND_CONFIG.EGG_RETRY_BACKOFF_FACTOR;
         }
       }
     }
@@ -117,34 +121,61 @@ export class UndergroundSystem {
             if (consumed > 0) {
               queen.feed(consumed);
             }
+            ant.undergroundGoal = 'none';
           } else {
+            // Transition out of IDLE so moving ants pay movement metabolism and wander cleanly
+            changeState(ant, AntState.WANDERING);
             ant.undergroundGoal = 'queen';
-            moveTowardsPoint(ant, queen.x, queen.y, movementConfig);
+            if (undergroundWorld.pickPassableNeighbor(gx, gy, rng, this.scratchCoord)) {
+              const wx = this.scratchCoord.x * tileSize + tileSize * 0.5;
+              const wy = this.scratchCoord.y * tileSize + tileSize * 0.5;
+              moveTowardsPoint(ant, wx, wy, movementConfig);
+            }
           }
-        } else if (this.diggingSystem.maybeAssignDigging(ant, deltaTime, undergroundWorld, rng)) {
-          return;
-        } else if (
-          ant.energy >= 80 &&
-          undergroundRatio > UNDERGROUND_CONFIG.TARGET_UNDERGROUND_RATIO &&
-          rng() < 0.4 * deltaTime
-        ) {
-          // Encourage well-fed surplus underground ants to climb up and forage
-          changeState(ant, AntState.FORAGING);
-          ant.undergroundGoal = 'exit';
+        } else {
+          if (ant.undergroundGoal === 'queen') {
+            ant.undergroundGoal = 'none';
+          }
+          if (this.diggingSystem.maybeAssignDigging(ant, deltaTime, undergroundWorld, rng)) {
+            return;
+          }
+          if (
+            ant.energy >= UNDERGROUND_CONFIG.EXIT_TO_FORAGE_ENERGY &&
+            undergroundRatio > UNDERGROUND_CONFIG.TARGET_UNDERGROUND_RATIO &&
+            rng() < UNDERGROUND_CONFIG.EXIT_TO_FORAGE_CHANCE_PER_SEC * deltaTime
+          ) {
+            // Encourage well-fed surplus underground ants to climb up and forage
+            changeState(ant, AntState.FORAGING);
+            ant.undergroundGoal = 'exit';
+          }
         }
         break;
       }
 
       case AntState.WANDERING: {
+        const queen = undergroundWorld.queen;
+        const queenNeedsFood = Boolean(queen?.needsFood() && colony.foodStored > 0);
+        if (!queenNeedsFood && ant.undergroundGoal === 'queen') {
+          ant.undergroundGoal = 'none';
+        }
+        if (queen && queenNeedsFood) {
+          const dx = queen.x - ant.x;
+          const dy = queen.y - ant.y;
+          const feedR = UNDERGROUND_CONFIG.QUEEN_FEED_RADIUS;
+          if (dx * dx + dy * dy <= feedR * feedR) {
+            const consumed = colony.consumeFood(UNDERGROUND_CONFIG.QUEEN_FEED_AMOUNT);
+            if (consumed > 0) {
+              queen.feed(consumed);
+            }
+            ant.undergroundGoal = 'none';
+          }
+        }
+
         if (
-          ant.timeSinceDirectionChange >= 0.45 ||
+          ant.timeSinceDirectionChange >= UNDERGROUND_CONFIG.WANDER_STEP_INTERVAL ||
           (ant.targetVx === 0 && ant.targetVy === 0)
         ) {
-          const queen = undergroundWorld.queen;
-          if (queen?.needsFood() && colony.foodStored > 0 && rng() < 0.5) {
-            ant.undergroundGoal = 'queen';
-            moveTowardsPoint(ant, queen.x, queen.y, movementConfig);
-          } else if (undergroundWorld.pickPassableNeighbor(gx, gy, rng, this.scratchCoord)) {
+          if (undergroundWorld.pickPassableNeighbor(gx, gy, rng, this.scratchCoord)) {
             const wx = this.scratchCoord.x * tileSize + tileSize * 0.5;
             const wy = this.scratchCoord.y * tileSize + tileSize * 0.5;
             moveTowardsPoint(ant, wx, wy, movementConfig);
@@ -219,13 +250,13 @@ export class UndergroundSystem {
     // Axis sliding keeps motion smooth along narrow horizontal/vertical tunnels
     if (undergroundWorld.isPassable(nx, prevGy)) {
       ant.y = prevY;
-      ant.vy *= -0.3;
+      ant.vy *= UNDERGROUND_CONFIG.WALL_BOUNCE_FACTOR;
       ant.targetVy = 0;
       return;
     }
     if (undergroundWorld.isPassable(prevGx, ny)) {
       ant.x = prevX;
-      ant.vx *= -0.3;
+      ant.vx *= UNDERGROUND_CONFIG.WALL_BOUNCE_FACTOR;
       ant.targetVx = 0;
       return;
     }
@@ -241,7 +272,10 @@ export class UndergroundSystem {
         const dy = wy - ant.y;
         const len = Math.hypot(dx, dy);
         if (len > 0.001) {
-          const speed = Math.max(15, Math.hypot(ant.vx, ant.vy));
+          const speed = Math.max(
+            UNDERGROUND_CONFIG.WALL_REDIRECT_MIN_SPEED,
+            Math.hypot(ant.vx, ant.vy)
+          );
           ant.vx = (dx / len) * speed * 0.5;
           ant.vy = (dy / len) * speed * 0.5;
           ant.targetVx = (dx / len) * speed;
