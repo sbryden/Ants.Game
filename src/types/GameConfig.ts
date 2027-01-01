@@ -44,4 +44,9 @@ export interface GameConfig {
    * Initial simulation speed multiplier (1, 2, or 5)
    */
   speed?: number;
+
+  /**
+   * Initial camera view layer ('surface' or 'underground')
+   */
+  layer?: 'surface' | 'underground';
 }

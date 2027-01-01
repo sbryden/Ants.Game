@@ -40,4 +40,12 @@ describe('parseStartupParams', () => {
       pheromones: false,
     });
   });
+
+  it('parses valid layer flags and ignores invalid values', () => {
+    expect(parseStartupParams('?scene=MainScene&layer=underground').config.layer).toBe(
+      'underground'
+    );
+    expect(parseStartupParams('?scene=MainScene&layer=surface').config.layer).toBe('surface');
+    expect(parseStartupParams('?scene=MainScene&layer=foo').config.layer).toBeUndefined();
+  });
 });

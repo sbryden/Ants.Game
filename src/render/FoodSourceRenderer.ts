@@ -287,6 +287,10 @@ export class FoodSourceRenderer {
     return this.graphics;
   }
 
+  setVisible(visible: boolean): void {
+    this.graphics.setVisible(visible);
+  }
+
   /**
    * Destroy the graphics object when done.
    */

@@ -11,6 +11,7 @@ export interface TouchHudState {
   paused: boolean;
   speedMultiplier: number;
   diagnosticsVisible: boolean;
+  activeLayer: 'surface' | 'underground';
 }
 
 export interface TouchHudCallbacks {
@@ -21,6 +22,7 @@ export interface TouchHudCallbacks {
   onTogglePause: () => void;
   onCycleSpeed: () => void;
   onToggleDiagnostics: () => void;
+  onToggleLayer: () => void;
   onReturnToMenu: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
@@ -204,6 +206,12 @@ export class TouchHud {
         label: 'Phero',
         onClick: () => this.callbacks.onTogglePheromones(),
       },
+      {
+        key: 'layer',
+        width: 76,
+        label: 'Under',
+        onClick: () => this.callbacks.onToggleLayer(),
+      },
     ];
 
     for (const spec of specs) {
@@ -363,7 +371,7 @@ export class TouchHud {
     );
 
     // Lay out toolbar buttons right-to-left, wrapping to a second row on narrow viewports
-    const minLeftMargin = compact ? cfg.MARGIN_X : 210;
+    const minLeftMargin = compact ? cfg.MARGIN_X : 240;
     let cursorRight = width - cfg.MARGIN_X - cfg.TOGGLE_WIDTH - cfg.BUTTON_GAP;
     let rowY = topRowY;
     let minBarLeft = cursorRight;
@@ -467,6 +475,16 @@ export class TouchHud {
     this.styleButton(this.buttons.diag, state.diagnosticsVisible, 0x2f5f7f);
     this.styleButton(this.buttons.pause, state.paused, 0x8b5a2b);
     this.styleButton(this.buttons.speed, state.speedMultiplier > 1, 0x2f6f4e);
+
+    const layerBtn = this.buttons.layer;
+    if (layerBtn) {
+      const isUnderground = state.activeLayer === 'underground';
+      layerBtn.label.setText(isUnderground ? 'Surface' : 'Under');
+      this.styleButton(layerBtn, isUnderground, 0x704214);
+    }
+    this.titleText.setText(
+      state.activeLayer === 'underground' ? 'Ants! (Nest)' : SCENE_CONFIG.TITLE.TEXT
+    );
 
     const brushBtn = this.buttons.brush;
     if (brushBtn) {

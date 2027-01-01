@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COLONY_CONFIG, FOOD_CONFIG, MOVEMENT_CONFIG } from '../../config/sim';
+import { COLONY_CONFIG, FOOD_CONFIG, MOVEMENT_CONFIG, UNDERGROUND_CONFIG } from '../../config/sim';
 import { AntState } from '../../sim/AntState';
 import { getAntSeparationProfile, SeparationProfile } from '../../sim/behaviors/antSeparation';
 import { FoodSource } from '../../sim/FoodSource';
@@ -18,16 +18,16 @@ function runDeterministicSim(seed: number, ticks: number, antCount: number = 25)
     sim.tick(dt);
   }
 
-  return world;
+  return { world, sim };
 }
 
 describe('SimulationSystem', () => {
   it('produces bit-identical simulation state for the same seed', () => {
-    const worldA = runDeterministicSim(42, 300, 20);
-    const worldB = runDeterministicSim(42, 300, 20);
+    const runA = runDeterministicSim(42, 300, 20);
+    const runB = runDeterministicSim(42, 300, 20);
 
-    const antsA = worldA.getAllAnts();
-    const antsB = worldB.getAllAnts();
+    const antsA = runA.world.getAllAnts();
+    const antsB = runB.world.getAllAnts();
 
     expect(antsA.length).toBe(antsB.length);
     for (let i = 0; i < antsA.length; i++) {
@@ -41,19 +41,31 @@ describe('SimulationSystem', () => {
       expect(a.vx).toBe(b.vx);
       expect(a.vy).toBe(b.vy);
       expect(a.state).toBe(b.state);
+      expect(a.currentLayer).toBe(b.currentLayer);
       expect(a.energy).toBe(b.energy);
       expect(a.traits.taskAffinity.gathering).toBe(b.traits.taskAffinity.gathering);
+      expect(a.traits.taskAffinity.digging).toBe(b.traits.taskAffinity.digging);
     }
 
-    expect(worldA.getColonies()[0]?.foodStored).toBe(worldB.getColonies()[0]?.foodStored);
+    expect(runA.world.getColonies()[0]?.foodStored).toBe(runB.world.getColonies()[0]?.foodStored);
+
+    const uwA = runA.sim.getUndergroundWorld();
+    const uwB = runB.sim.getUndergroundWorld();
+    expect(uwA).not.toBeNull();
+    expect(uwB).not.toBeNull();
+    if (uwA && uwB) {
+      expect(Array.from(uwA.tiles)).toEqual(Array.from(uwB.tiles));
+      expect(uwA.eggs.length).toBe(uwB.eggs.length);
+      expect(uwA.queen?.foodReserve).toBe(uwB.queen?.foodReserve);
+    }
   });
 
   it('produces distinct trajectories for different seeds', () => {
-    const worldA = runDeterministicSim(42, 200, 15);
-    const worldB = runDeterministicSim(99, 200, 15);
+    const runA = runDeterministicSim(42, 200, 15);
+    const runB = runDeterministicSim(99, 200, 15);
 
-    const positionsA = worldA.getAllAnts().map((a) => `${a.x.toFixed(2)},${a.y.toFixed(2)}`);
-    const positionsB = worldB.getAllAnts().map((a) => `${a.x.toFixed(2)},${a.y.toFixed(2)}`);
+    const positionsA = runA.world.getAllAnts().map((a) => `${a.x.toFixed(2)},${a.y.toFixed(2)}`);
+    const positionsB = runB.world.getAllAnts().map((a) => `${a.x.toFixed(2)},${a.y.toFixed(2)}`);
 
     expect(positionsA).not.toEqual(positionsB);
   });
@@ -79,19 +91,48 @@ describe('SimulationSystem', () => {
     expect(colony.foodStored).toBeLessThan(50);
   });
 
-  it('remains numerically stable and keeps ants in bounds during a soak run', () => {
-    const world = runDeterministicSim(42, 1200, 30);
+  it('remains numerically stable and keeps ants in valid layer bounds during a soak run', () => {
+    const { world, sim } = runDeterministicSim(42, 1200, 30);
     const ants = world.getAllAnts();
+    const uw = sim.getUndergroundWorld();
 
     expect(ants.length).toBeGreaterThan(0);
+    expect(uw).not.toBeNull();
+    if (!uw) return;
+
     for (const ant of ants) {
       expect(Number.isFinite(ant.x)).toBe(true);
       expect(Number.isFinite(ant.y)).toBe(true);
-      expect(ant.x).toBeGreaterThanOrEqual(0);
-      expect(ant.x).toBeLessThanOrEqual(world.width);
-      expect(ant.y).toBeGreaterThanOrEqual(0);
-      expect(ant.y).toBeLessThanOrEqual(world.height);
+
+      if (ant.currentLayer === 'surface') {
+        expect(ant.x).toBeGreaterThanOrEqual(0);
+        expect(ant.x).toBeLessThanOrEqual(world.width);
+        expect(ant.y).toBeGreaterThanOrEqual(0);
+        expect(ant.y).toBeLessThanOrEqual(world.height);
+      } else {
+        const g = uw.worldToGrid(ant.x, ant.y);
+        expect(uw.isInBounds(g.x, g.y)).toBe(true);
+        expect(uw.isPassable(g.x, g.y)).toBe(true);
+      }
     }
+
+    // Queen should have laid eggs during 20s soak
+    expect(uw.eggs.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('uses a compact fixed underground grid even on the 100x expanded surface world', () => {
+    const world = new World(102400, 76800, 42);
+    const sim = new SimulationSystem(world);
+    sim.initializeWorld(40);
+
+    const uw = sim.getUndergroundWorld();
+    expect(uw).not.toBeNull();
+    if (!uw) return;
+
+    expect(uw.width).toBe(UNDERGROUND_CONFIG.GRID_WIDTH);
+    expect(uw.height).toBe(UNDERGROUND_CONFIG.GRID_HEIGHT);
+    expect(uw.tiles.byteLength).toBe(UNDERGROUND_CONFIG.GRID_WIDTH * UNDERGROUND_CONFIG.GRID_HEIGHT);
+    expect(uw.queen).not.toBeNull();
   });
 
   it('spawns deterministic near-colony food within annulus and avoids obstacles', () => {
@@ -383,8 +424,12 @@ describe('SimulationSystem', () => {
     for (let tick = 0; tick < 30; tick++) {
       runA.sim.tick(1 / 60);
     }
-    const emergedEarly = runA.world.getAllAnts().filter((a) => a.emergenceDelay === 0);
-    const waitingEarly = runA.world.getAllAnts().filter((a) => a.emergenceDelay > 0);
+    const emergedEarly = runA.world
+      .getAllAnts()
+      .filter((a) => a.currentLayer === 'surface' && a.emergenceDelay === 0);
+    const waitingEarly = runA.world
+      .getAllAnts()
+      .filter((a) => a.currentLayer === 'surface' && a.emergenceDelay > 0);
     expect(emergedEarly.length).toBeGreaterThan(0);
     expect(waitingEarly.length).toBeGreaterThan(0);
 

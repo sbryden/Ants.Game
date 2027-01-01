@@ -51,6 +51,10 @@ export class GroundRenderer {
     this.tileSprite?.setDepth(depth);
   }
 
+  public setVisible(visible: boolean): void {
+    this.tileSprite?.setVisible(visible);
+  }
+
   /**
    * Align the TileSprite to the camera frustum clamped to [0, worldWidth] x [0, worldHeight].
    */

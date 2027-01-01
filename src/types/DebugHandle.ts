@@ -20,6 +20,13 @@ export interface AntsDebugMetrics {
   traitsVisible: boolean;
   diagnosticsVisible: boolean;
   brushMode: string;
+  activeLayer: 'surface' | 'underground';
+  surfaceAntCount: number;
+  undergroundAntCount: number;
+  eggCount: number;
+  tunnelCount: number;
+  chamberCount: number;
+  queenFoodReserve: number;
 }
 
 export interface AntsDebugHandle {
@@ -31,6 +38,7 @@ export interface AntsDebugHandle {
   setOverlay(name: DebugOverlayName, enabled: boolean): void;
   setSpeed(multiplier: number): void;
   setPaused(paused: boolean): void;
+  setLayer(layer: 'surface' | 'underground'): void;
 }
 
 declare global {

@@ -1,11 +1,22 @@
 import Phaser from 'phaser';
-import { CAMERA_CONFIG, RENDER_CONFIG, SCENE_CONFIG, THEME_CONFIG, WORLD_CONFIG } from '../config';
+import {
+  CAMERA_CONFIG,
+  RENDER_CONFIG,
+  SCENE_CONFIG,
+  THEME_CONFIG,
+  UNDERGROUND_CONFIG,
+  UNDERGROUND_RENDER_CONFIG,
+  WORLD_CONFIG,
+} from '../config';
 import { AntRenderer } from '../render/AntRenderer';
 import { ColonyRenderer } from '../render/ColonyRenderer';
+import { EggRenderer } from '../render/EggRenderer';
 import { FoodSourceRenderer } from '../render/FoodSourceRenderer';
 import { GroundRenderer } from '../render/GroundRenderer';
 import { ObstacleRenderer } from '../render/ObstacleRenderer';
 import { PheromoneRenderer } from '../render/PheromoneRenderer';
+import { QueenRenderer } from '../render/QueenRenderer';
+import { UndergroundRenderer } from '../render/UndergroundRenderer';
 import { Ant } from '../sim/Ant';
 import { AntState } from '../sim/AntState';
 import { Obstacle } from '../sim/Obstacle';
@@ -35,6 +46,9 @@ export class MainScene extends Phaser.Scene {
   private obstacleRenderer!: ObstacleRenderer;
   private pheromoneRenderer!: PheromoneRenderer;
   private foodSourceRenderer!: FoodSourceRenderer;
+  private undergroundRenderer!: UndergroundRenderer;
+  private queenRenderer!: QueenRenderer;
+  private eggRenderer!: EggRenderer;
   private worldBorderGraphics!: Phaser.GameObjects.Graphics;
   private cameraController!: CameraController;
   private touchHud!: TouchHud;
@@ -45,6 +59,18 @@ export class MainScene extends Phaser.Scene {
   private paused: boolean = false;
   private speedIndex: number = 0;
   private brushMode: BrushMode = 'OFF';
+  private activeLayer: 'surface' | 'underground' = 'surface';
+  private pheromonesVisibleOnSurface: boolean = false;
+  private surfaceCameraState: { centerX: number; centerY: number; zoom: number } = {
+    centerX: WORLD_CONFIG.WORLD_WIDTH / 2,
+    centerY: WORLD_CONFIG.WORLD_HEIGHT / 2,
+    zoom: 1.0,
+  };
+  private undergroundCameraState: { centerX: number; centerY: number; zoom: number } = {
+    centerX: (UNDERGROUND_CONFIG.GRID_WIDTH * UNDERGROUND_CONFIG.TILE_SIZE) / 2,
+    centerY: UNDERGROUND_CONFIG.SURFACE_SKY_ROWS * UNDERGROUND_CONFIG.TILE_SIZE + 96,
+    zoom: UNDERGROUND_RENDER_CONFIG.DEFAULT_ZOOM,
+  };
   private lastTickMs: number = 0;
   private lastBorderZoom: number = -1;
   private isShutDown: boolean = false;
@@ -69,6 +95,8 @@ export class MainScene extends Phaser.Scene {
     this.diagnosticsEnabled = Boolean(config.debug);
     this.paused = false;
     this.brushMode = 'OFF';
+    this.activeLayer = 'surface';
+    this.pheromonesVisibleOnSurface = Boolean(config.pheromones);
     this.lastTickMs = 0;
     this.lastBorderZoom = -1;
 
@@ -97,7 +125,7 @@ export class MainScene extends Phaser.Scene {
     this.worldBorderGraphics = this.add.graphics().setDepth(RENDER_CONFIG.BORDER_DEPTH);
     this.drawWorldBorder(worldWidth, worldHeight);
 
-    // Initialize rendering with theme and explicit layer ordering
+    // Initialize rendering with theme and explicit layer ordering (all created before TouchHud so HUD camera ignores them)
     this.colonyRenderer = new ColonyRenderer(this, this.currentTheme);
     this.colonyRenderer.setDepth(RENDER_CONFIG.COLONY_DEPTH);
     this.pheromoneRenderer = new PheromoneRenderer(this, this.currentTheme);
@@ -107,20 +135,41 @@ export class MainScene extends Phaser.Scene {
     this.obstacleRenderer.setDepth(RENDER_CONFIG.OBSTACLE_DEPTH);
     this.antRenderer = new AntRenderer(this, this.currentTheme);
     this.antRenderer.setDepth(RENDER_CONFIG.ANT_DEPTH);
+    this.undergroundRenderer = new UndergroundRenderer(this, this.currentTheme);
+    this.queenRenderer = new QueenRenderer(this, this.currentTheme);
+    this.eggRenderer = new EggRenderer(this, this.currentTheme);
 
     if (config.pheromones) {
       this.pheromoneRenderer.setVisible(true);
+    }
+
+    const undergroundWorld = this.simulationSystem.getUndergroundWorld();
+    this.surfaceCameraState = {
+      centerX: worldWidth / 2,
+      centerY: worldHeight / 2,
+      zoom: 1.0,
+    };
+    if (undergroundWorld) {
+      this.undergroundCameraState = {
+        centerX: undergroundWorld.entrance.undergroundX + undergroundWorld.tileSize * 3,
+        centerY: undergroundWorld.entrance.undergroundY + undergroundWorld.tileSize * 7,
+        zoom: UNDERGROUND_RENDER_CONFIG.DEFAULT_ZOOM,
+      };
     }
 
     // Initialize camera controller (touch pinch/pan, mouse wheel/drag, keyboard WASD/arrows/+/-)
     this.cameraController = new CameraController(this, this.cameras.main, {
       worldWidth,
       worldHeight,
-      isSinglePointerPanEnabled: () => this.brushMode === 'OFF',
+      isSinglePointerPanEnabled: () => this.activeLayer === 'underground' || this.brushMode === 'OFF',
       isPointerBlocked: (x, y) => this.touchHud?.isPointerOverHud(x, y) ?? false,
       onCameraChange: () => {
         this.touchHud?.setZoomLevel(this.cameras.main.zoom);
       },
+      onCenterRequested: () =>
+        this.centerOnColony(
+          this.activeLayer === 'underground' ? UNDERGROUND_RENDER_CONFIG.DEFAULT_ZOOM : 1.0
+        ),
     });
 
     // Dedicated non-zooming HUD camera + collapsible Touch HUD (>= 44x44px hit targets)
@@ -137,19 +186,32 @@ export class MainScene extends Phaser.Scene {
         onTogglePause: () => this.togglePause(),
         onCycleSpeed: () => this.cycleSpeed(),
         onToggleDiagnostics: () => this.toggleDiagnostics(),
+        onToggleLayer: () => this.toggleLayer(),
         onReturnToMenu: () => this.returnToMenu(),
         onZoomIn: () => this.cameraController.zoomByFactor(1 + CAMERA_CONFIG.BUTTON_ZOOM_STEP),
         onZoomOut: () => this.cameraController.zoomByFactor(1 - CAMERA_CONFIG.BUTTON_ZOOM_STEP),
-        onResetView: () => this.centerOnColony(1.0),
+        onResetView: () =>
+          this.centerOnColony(
+            this.activeLayer === 'underground' ? UNDERGROUND_RENDER_CONFIG.DEFAULT_ZOOM : 1.0
+          ),
         onCenterColony: () => {
-          const targetZoom = this.cameras.main.zoom < 0.25 ? 1.0 : undefined;
+          const targetZoom =
+            this.activeLayer === 'underground'
+              ? UNDERGROUND_RENDER_CONFIG.DEFAULT_ZOOM
+              : this.cameras.main.zoom < 0.25
+                ? 1.0
+                : undefined;
           this.centerOnColony(targetZoom);
         },
       }
     );
     this.touchHud.setZoomLevel(this.cameras.main.zoom);
 
-    this.updateOverlayStatusText();
+    if (config.layer === 'underground') {
+      this.setActiveLayer('underground');
+    } else {
+      this.updateOverlayStatusText();
+    }
     this.setupKeyboardShortcuts();
     if (import.meta.env.DEV || this.diagnosticsEnabled) {
       this.registerDebugHandle();
@@ -182,9 +244,11 @@ export class MainScene extends Phaser.Scene {
     // Update camera panning (WASD/arrows + touch flick inertia)
     this.cameraController.update(deltaTime);
 
-    // Update textured ground alignment & world border stroke width
-    this.groundRenderer.render(this.world.width, this.world.height);
-    this.drawWorldBorder(this.world.width, this.world.height);
+    // Update textured ground alignment & world border stroke width (surface only)
+    if (this.activeLayer === 'surface') {
+      this.groundRenderer.render(this.world.width, this.world.height);
+      this.drawWorldBorder(this.world.width, this.world.height);
+    }
 
     if (!this.paused) {
       const tickStart = performance.now();
@@ -194,23 +258,24 @@ export class MainScene extends Phaser.Scene {
       this.lastTickMs = performance.now() - tickStart;
     }
 
-    // Render pheromone overlay if visible (performance optimization)
-    if (this.pheromoneRenderer.isVisible()) {
-      this.pheromoneRenderer.render(this.world.pheromoneGrid);
-    }
-
-    // Render obstacles (background layer)
-    this.obstacleRenderer.render(this.world.getObstacles());
-
-    // Render colonies (nests)
-    this.colonyRenderer.render(this.world.getColonies());
-
-    // Render food sources
-    this.foodSourceRenderer.render(this.world.foodSources, timeSec);
-
-    // Render ants on top
     const ants = this.world.getAllAnts();
-    this.antRenderer.render(ants, this.traitOverlayEnabled, timeSec);
+    const undergroundWorld = this.simulationSystem.getUndergroundWorld();
+
+    if (this.activeLayer === 'surface') {
+      if (this.pheromoneRenderer.isVisible()) {
+        this.pheromoneRenderer.render(this.world.pheromoneGrid);
+      }
+      this.obstacleRenderer.render(this.world.getObstacles());
+      this.colonyRenderer.render(this.world.getColonies());
+      this.foodSourceRenderer.render(this.world.foodSources, timeSec);
+      this.antRenderer.render(ants, this.traitOverlayEnabled, timeSec, 'surface');
+      this.handleTestPheromoneDeposition();
+    } else if (undergroundWorld) {
+      this.undergroundRenderer.render(undergroundWorld, this.world.getColonies()[0], ants);
+      this.queenRenderer.render(undergroundWorld.queen);
+      this.eggRenderer.render(undergroundWorld.eggs);
+      this.antRenderer.render(ants, this.traitOverlayEnabled, timeSec, 'underground');
+    }
 
     // Update UI & diagnostics
     this.updateDebugUI(ants);
@@ -223,9 +288,6 @@ export class MainScene extends Phaser.Scene {
       speedMultiplier,
       paused: this.paused,
     });
-
-    // Deposit pheromones ONLY when brush mode is explicitly enabled (or desktop right/middle click)
-    this.handleTestPheromoneDeposition();
   }
 
   private setupKeyboardShortcuts(): void {
@@ -234,12 +296,73 @@ export class MainScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-T', () => this.depositTestPheromones());
     this.input.keyboard?.on('keydown-B', () => this.cycleBrushMode());
     this.input.keyboard?.on('keydown-D', () => this.toggleDiagnostics());
+    this.input.keyboard?.on('keydown-U', () => this.toggleLayer());
     this.input.keyboard?.on('keydown-SPACE', () => this.togglePause());
     this.input.keyboard?.on('keydown-R', () => this.returnToMenu());
   }
 
+  private toggleLayer(): void {
+    this.setActiveLayer(this.activeLayer === 'surface' ? 'underground' : 'surface');
+  }
+
+  private setActiveLayer(layer: 'surface' | 'underground'): void {
+    const undergroundWorld = this.simulationSystem.getUndergroundWorld();
+    if (layer === 'underground' && !undergroundWorld) return;
+    if (this.activeLayer === layer) return;
+
+    // Persist outgoing layer's camera state
+    if (this.activeLayer === 'surface') {
+      this.surfaceCameraState = this.cameraController.getViewState();
+      this.pheromonesVisibleOnSurface = this.pheromoneRenderer.isVisible();
+    } else {
+      this.undergroundCameraState = this.cameraController.getViewState();
+    }
+
+    this.activeLayer = layer;
+    const isUnderground = layer === 'underground';
+
+    // Toggle layer visibility
+    this.groundRenderer.setVisible(!isUnderground);
+    this.worldBorderGraphics.setVisible(!isUnderground);
+    this.obstacleRenderer.setVisible(!isUnderground);
+    this.colonyRenderer.setVisible(!isUnderground);
+    this.foodSourceRenderer.setVisible(!isUnderground);
+    this.pheromoneRenderer.setVisible(!isUnderground && this.pheromonesVisibleOnSurface);
+
+    this.undergroundRenderer.setVisible(isUnderground);
+    this.queenRenderer.setVisible(isUnderground);
+    this.eggRenderer.setVisible(isUnderground);
+
+    if (isUnderground && undergroundWorld) {
+      this.cameras.main.setBackgroundColor(this.currentTheme.undergroundColors.dirtDark);
+      this.cameraController.setWorldBounds(undergroundWorld.pixelWidth, undergroundWorld.pixelHeight);
+      this.cameraController.centerOn(
+        this.undergroundCameraState.centerX,
+        this.undergroundCameraState.centerY,
+        this.undergroundCameraState.zoom
+      );
+    } else {
+      this.cameras.main.setBackgroundColor(this.currentTheme.backgroundColor);
+      this.cameraController.setWorldBounds(this.world.width, this.world.height);
+      this.cameraController.centerOn(
+        this.surfaceCameraState.centerX,
+        this.surfaceCameraState.centerY,
+        this.surfaceCameraState.zoom
+      );
+    }
+
+    this.syncHudAndStatus();
+  }
+
   private togglePheromones(): void {
+    if (this.activeLayer === 'underground') {
+      this.pheromonesVisibleOnSurface = !this.pheromonesVisibleOnSurface;
+      this.touchHud.showToast('Pheromone overlay applies to Surface view');
+      this.syncHudAndStatus();
+      return;
+    }
     this.pheromoneRenderer.toggle();
+    this.pheromonesVisibleOnSurface = this.pheromoneRenderer.isVisible();
     this.syncHudAndStatus();
   }
 
@@ -252,9 +375,14 @@ export class MainScene extends Phaser.Scene {
     const idx = BRUSH_ORDER.indexOf(this.brushMode);
     this.brushMode = BRUSH_ORDER[(idx + 1) % BRUSH_ORDER.length] ?? 'OFF';
 
-    // Automatically turn on pheromone overlay when picking a pheromone brush so strokes are visible
-    if (this.brushMode !== 'OFF' && !this.pheromoneRenderer.isVisible()) {
-      this.pheromoneRenderer.setVisible(true);
+    // Automatically enable surface pheromone overlay when picking a brush without leaking it underground
+    if (this.brushMode !== 'OFF') {
+      this.pheromonesVisibleOnSurface = true;
+      if (this.activeLayer === 'surface') {
+        this.pheromoneRenderer.setVisible(true);
+      } else {
+        this.touchHud.showToast('Pheromone brush applies to Surface view');
+      }
     }
 
     this.syncHudAndStatus();
@@ -277,6 +405,19 @@ export class MainScene extends Phaser.Scene {
   }
 
   private centerOnColony(zoom?: number): void {
+    if (this.activeLayer === 'underground') {
+      const undergroundWorld = this.simulationSystem.getUndergroundWorld();
+      if (undergroundWorld) {
+        const tx = undergroundWorld.queen
+          ? (undergroundWorld.entrance.undergroundX + undergroundWorld.queen.x) * 0.5
+          : undergroundWorld.entrance.undergroundX;
+        const ty = undergroundWorld.queen
+          ? (undergroundWorld.entrance.undergroundY + undergroundWorld.queen.y) * 0.55
+          : undergroundWorld.entrance.undergroundY + undergroundWorld.tileSize * 5;
+        this.cameraController.centerOn(tx, ty, zoom);
+        return;
+      }
+    }
     const colony = this.world.getColonies()[0];
     const targetX = colony ? colony.x : this.world.width / 2;
     const targetY = colony ? colony.y : this.world.height / 2;
@@ -302,12 +443,16 @@ export class MainScene extends Phaser.Scene {
 
   private getHudState() {
     return {
-      pheromonesVisible: this.pheromoneRenderer.isVisible(),
+      pheromonesVisible:
+        this.activeLayer === 'surface'
+          ? this.pheromoneRenderer.isVisible()
+          : this.pheromonesVisibleOnSurface,
       traitsVisible: this.traitOverlayEnabled,
       brushMode: this.brushMode,
       paused: this.paused,
       speedMultiplier: this.getSpeedMultiplier(),
       diagnosticsVisible: this.diagnosticsEnabled,
+      activeLayer: this.activeLayer,
     };
   }
 
@@ -317,10 +462,11 @@ export class MainScene extends Phaser.Scene {
   }
 
   private updateOverlayStatusText(): void {
-    const pheromoneStatus = this.pheromoneRenderer.isVisible() ? 'ON' : 'OFF';
+    const pheromoneStatus = this.pheromonesVisibleOnSurface ? 'ON' : 'OFF';
     const traitStatus = this.traitOverlayEnabled ? 'ON' : 'OFF';
+    const layerLabel = this.activeLayer === 'underground' ? 'Underground' : 'Surface';
     this.touchHud.setOverlayStatusText(
-      `P: Pheromones (${pheromoneStatus}) | Y: Traits (${traitStatus}) | B: Brush (${this.brushMode}) | Space: Pause`
+      `U: View (${layerLabel}) | P: Pheromones (${pheromoneStatus}) | Y: Traits (${traitStatus}) | B: Brush (${this.brushMode}) | Space: Pause`
     );
   }
 
@@ -367,10 +513,16 @@ export class MainScene extends Phaser.Scene {
       getSeed: () => this.world.seed,
       getMetrics: () => {
         const colony = this.world.getColonies()[0];
+        const ants = this.world.getAllAnts();
+        let undergroundAntCount = 0;
+        for (let i = 0; i < ants.length; i++) {
+          if (ants[i]?.currentLayer === 'underground') undergroundAntCount++;
+        }
+        const uw = this.simulationSystem.getUndergroundWorld();
         return {
           fps: Number(this.game.loop.actualFps.toFixed(1)),
           tickMs: Number(this.lastTickMs.toFixed(3)),
-          antCount: this.world.getAllAnts().length,
+          antCount: ants.length,
           foodStored: Number((colony?.foodStored ?? 0).toFixed(3)),
           foodGatheredRate: Number((colony?.foodGatheredRate ?? 0).toFixed(3)),
           foodConsumedRate: Number((colony?.foodConsumedRate ?? 0).toFixed(3)),
@@ -382,6 +534,13 @@ export class MainScene extends Phaser.Scene {
           traitsVisible: this.traitOverlayEnabled,
           diagnosticsVisible: this.diagnosticsEnabled,
           brushMode: this.brushMode,
+          activeLayer: this.activeLayer,
+          surfaceAntCount: ants.length - undergroundAntCount,
+          undergroundAntCount,
+          eggCount: uw?.eggs.length ?? 0,
+          tunnelCount: uw?.tunnelCount ?? 0,
+          chamberCount: uw?.chamberCount ?? 0,
+          queenFoodReserve: Number((uw?.queen?.foodReserve ?? 0).toFixed(2)),
         };
       },
       getStateCounts: () => this.countAntStates(this.world.getAllAnts()),
@@ -396,7 +555,8 @@ export class MainScene extends Phaser.Scene {
       },
       setOverlay: (name: DebugOverlayName, enabled: boolean) => {
         if (name === 'pheromones') {
-          this.pheromoneRenderer.setVisible(enabled);
+          this.pheromonesVisibleOnSurface = enabled;
+          this.pheromoneRenderer.setVisible(this.activeLayer === 'surface' && enabled);
         } else if (name === 'traits') {
           this.traitOverlayEnabled = enabled;
         } else if (name === 'diagnostics') {
@@ -414,6 +574,9 @@ export class MainScene extends Phaser.Scene {
       setPaused: (paused: boolean) => {
         this.paused = paused;
         this.syncHudAndStatus();
+      },
+      setLayer: (layer: 'surface' | 'underground') => {
+        this.setActiveLayer(layer);
       },
     };
   }
@@ -434,13 +597,15 @@ export class MainScene extends Phaser.Scene {
       const b = hex & 0xff;
 
       if (r < 80 && g < 80 && b < 80) return 'Dark Gray';
-      if (r > 200 && g > 200 && b > 200) return 'White';
+      if (r > 235 && g > 235 && b > 235) return 'White';
       if (Math.abs(r - g) < 30 && Math.abs(g - b) < 30) {
         if (r < 100) return 'Dark Gray';
-        if (r < 150) return 'Gray';
+        if (r < 180) return 'Gray';
         return 'Light Gray';
       }
       if (r > g && r > b) {
+        if (g > 200 && b < 110) return 'Yellow';
+        if (g > 130 && b >= 85 && b <= 130) return 'Tan';
         if (g > 100 && b < 100) return 'Orange';
         if (b > 100) return 'Pink';
         return 'Red';
@@ -456,8 +621,9 @@ export class MainScene extends Phaser.Scene {
     const wanderingColor = getColorName(colors.wandering);
     const foragingColor = getColorName(colors.foraging);
     const returningColor = getColorName(colors.returning);
+    const diggingColor = getColorName(colors.digging);
 
-    return `Colors: ${idleColor}=Idle, ${wanderingColor}=Wandering, ${foragingColor}=Foraging, ${returningColor}=Returning`;
+    return `Colors: ${idleColor}=Idle, ${wanderingColor}=Wandering, ${foragingColor}=Foraging, ${returningColor}=Returning, ${diggingColor}=Digging`;
   }
 
   /**
@@ -490,6 +656,7 @@ export class MainScene extends Phaser.Scene {
       [AntState.WANDERING]: 0,
       [AntState.FORAGING]: 0,
       [AntState.RETURNING]: 0,
+      [AntState.DIGGING]: 0,
     };
 
     for (const ant of ants) {
@@ -501,12 +668,19 @@ export class MainScene extends Phaser.Scene {
 
   private updateDebugUI(ants: Ant[]): void {
     const stateCounts = this.countAntStates(ants);
+    let undergroundCount = 0;
+    for (let i = 0; i < ants.length; i++) {
+      if (ants[i]?.currentLayer === 'underground') undergroundCount++;
+    }
+    const surfaceCount = ants.length - undergroundCount;
+
     const debugInfo = [
-      `Total: ${ants.length}`,
+      `Total: ${ants.length} (S:${surfaceCount} U:${undergroundCount})`,
       `Idle: ${stateCounts[AntState.IDLE] ?? 0}`,
       `Wandering: ${stateCounts[AntState.WANDERING] ?? 0}`,
       `Foraging: ${stateCounts[AntState.FORAGING] ?? 0}`,
       `Returning: ${stateCounts[AntState.RETURNING] ?? 0}`,
+      `Digging: ${stateCounts[AntState.DIGGING] ?? 0}`,
     ].join(' | ');
 
     this.touchHud.setDebugText(debugInfo);
@@ -516,15 +690,32 @@ export class MainScene extends Phaser.Scene {
     const colony = this.world.getColonies()[0];
     if (!colony) return;
 
+    if (this.activeLayer === 'underground') {
+      const uw = this.simulationSystem.getUndergroundWorld();
+      const queenFood = uw?.queen ? uw.queen.foodReserve.toFixed(1) : '0.0';
+      const metricsInfo = [
+        `Food: ${colony.foodStored.toFixed(1)}`,
+        `Queen Reserve: ${queenFood}`,
+        `Eggs: ${uw?.eggs.length ?? 0}`,
+        `Tunnels: ${uw?.tunnelCount ?? 0}`,
+        `Chambers: ${uw?.chamberCount ?? 0}`,
+        `Status: ${colony.getHealthStatus()}`,
+      ].join(' | ');
+      this.touchHud.setMetricsText(metricsInfo);
+      return;
+    }
+
     const healthStatus = colony.getHealthStatus();
     const surplus = colony.surplusRate;
     const surplusStr = surplus >= 0 ? `+${surplus.toFixed(2)}` : `${surplus.toFixed(2)}`;
+    const uw = this.simulationSystem.getUndergroundWorld();
 
     const metricsInfo = [
       `Food: ${colony.foodStored.toFixed(1)}`,
       `Eaten: ${colony.foodConsumedRate.toFixed(2)}/s`,
       `Gathered: ${colony.foodGatheredRate.toFixed(2)}/s`,
       `Surplus: ${surplusStr}/s`,
+      `Eggs: ${uw?.eggs.length ?? 0}`,
       `Status: ${healthStatus}`,
     ].join(' | ');
 
@@ -599,6 +790,7 @@ export class MainScene extends Phaser.Scene {
       this.input.keyboard.off('keydown-T');
       this.input.keyboard.off('keydown-B');
       this.input.keyboard.off('keydown-D');
+      this.input.keyboard.off('keydown-U');
       this.input.keyboard.off('keydown-SPACE');
       this.input.keyboard.off('keydown-R');
     }
@@ -616,5 +808,8 @@ export class MainScene extends Phaser.Scene {
     this.obstacleRenderer?.destroy();
     this.pheromoneRenderer?.destroy();
     this.foodSourceRenderer?.destroy();
+    this.undergroundRenderer?.destroy();
+    this.queenRenderer?.destroy();
+    this.eggRenderer?.destroy();
   }
 }

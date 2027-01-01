@@ -10,6 +10,8 @@ export interface CameraControllerOptions {
   isPointerBlocked?: (x: number, y: number) => boolean;
   /** Called whenever zoom or camera position changes (e.g. to refresh zoom indicator). */
   onCameraChange?: () => void;
+  /** Optional callback invoked when the user presses C to re-center. */
+  onCenterRequested?: () => void;
 }
 
 interface TrackedPointer {
@@ -36,6 +38,7 @@ export class CameraController {
   private isSinglePointerPanEnabled: () => boolean;
   private isPointerBlocked?: (x: number, y: number) => boolean;
   private onCameraChange?: () => void;
+  private onCenterRequested?: () => void;
 
   // Active pointers currently controlling the world canvas (excludes HUD touches)
   private activePointers: Map<number, TrackedPointer> = new Map();
@@ -90,6 +93,7 @@ export class CameraController {
     this.isSinglePointerPanEnabled = options.isSinglePointerPanEnabled;
     this.isPointerBlocked = options.isPointerBlocked;
     this.onCameraChange = options.onCameraChange;
+    this.onCenterRequested = options.onCenterRequested;
 
     // Configure bounds and center on colony (world center)
     this.camera.setBounds(0, 0, this.worldWidth, this.worldHeight);
@@ -110,7 +114,13 @@ export class CameraController {
     // Bind keyboard handlers when keyboard plugin is available
     this.handleKeyZoomOut = () => this.zoomByFactor(1 - CAMERA_CONFIG.ZOOM_STEP);
     this.handleKeyZoomIn = () => this.zoomByFactor(1 + CAMERA_CONFIG.ZOOM_STEP);
-    this.handleKeyCenter = () => this.centerOn(this.worldWidth / 2, this.worldHeight / 2, 1.0);
+    this.handleKeyCenter = () => {
+      if (this.onCenterRequested) {
+        this.onCenterRequested();
+      } else {
+        this.centerOn(this.worldWidth / 2, this.worldHeight / 2, 1.0);
+      }
+    };
 
     if (this.scene.input.keyboard) {
       const kb = this.scene.input.keyboard;
@@ -130,6 +140,27 @@ export class CameraController {
       kb.on('keydown-NUMPAD_ADD', this.handleKeyZoomIn);
       kb.on('keydown-C', this.handleKeyCenter);
     }
+  }
+
+  /**
+   * Update camera world bounds (used when switching between Surface and Underground layers).
+   */
+  public setWorldBounds(worldWidth: number, worldHeight: number): void {
+    this.stopInertia();
+    this.worldWidth = worldWidth;
+    this.worldHeight = worldHeight;
+    this.camera.setBounds(0, 0, worldWidth, worldHeight);
+  }
+
+  /**
+   * Snapshot the current viewport center and zoom for restoring later.
+   */
+  public getViewState(): { centerX: number; centerY: number; zoom: number } {
+    return {
+      centerX: this.camera.scrollX + this.camera.width * 0.5,
+      centerY: this.camera.scrollY + this.camera.height * 0.5,
+      zoom: this.camera.zoom,
+    };
   }
 
   /**

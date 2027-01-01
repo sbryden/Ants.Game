@@ -133,6 +133,10 @@ export class ColonyRenderer {
     return granules;
   }
 
+  public setVisible(visible: boolean): void {
+    this.graphics.setVisible(visible);
+  }
+
   /**
    * Clean up resources.
    */

@@ -57,6 +57,7 @@ export interface Theme {
     wandering: number;
     foraging: number;
     returning: number;
+    digging: number;
   };
 
   /**
@@ -104,6 +105,26 @@ export interface Theme {
    * Obstacle color (hex number)
    */
   obstacleColor: number;
+
+  /**
+   * Underground cross-section colors (hex numbers)
+   */
+  undergroundColors: {
+    sky: number;
+    grass: number;
+    dirtLight: number;
+    dirtDark: number;
+    tunnel: number;
+    chamber: number;
+    storageChamber: number;
+    nurseryChamber: number;
+    chamberBorder: number;
+    entrance: number;
+    queenBody: number;
+    queenAccent: number;
+    egg: number;
+    foodPile: number;
+  };
 
   /**
    * UI text colors (hex strings for Phaser text)

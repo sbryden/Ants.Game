@@ -25,6 +25,7 @@ const STATE_COLOR_MAP: Record<AntState, keyof Theme['antColors']> = {
   [AntState.WANDERING]: 'wandering',
   [AntState.FORAGING]: 'foraging',
   [AntState.RETURNING]: 'returning',
+  [AntState.DIGGING]: 'digging',
 };
 
 /**
@@ -86,9 +87,14 @@ export class AntRenderer {
   }
 
   /**
-   * Render all visible ants with tripod gait animation and carried food morsels.
+   * Render all visible ants belonging to the active layer with tripod gait animation and carried food morsels.
    */
-  public render(ants: Ant[], traitVisualizationEnabled?: boolean, timeSec?: number): void {
+  public render(
+    ants: Ant[],
+    traitVisualizationEnabled?: boolean,
+    timeSec?: number,
+    layer: 'surface' | 'underground' = 'surface'
+  ): void {
     if (traitVisualizationEnabled !== undefined) {
       this.traitVisualizationEnabled = traitVisualizationEnabled;
     }
@@ -117,8 +123,12 @@ export class AntRenderer {
     let poolIndex = 0;
 
     for (const ant of ants) {
-      // Hide ants still waiting underground for staggered emergence
-      if (ant.state === AntState.IDLE && ant.emergenceDelay > 0) {
+      if (ant.currentLayer !== layer) {
+        continue;
+      }
+
+      // Hide surface ants still waiting underground for staggered emergence
+      if (layer === 'surface' && ant.state === AntState.IDLE && ant.emergenceDelay > 0) {
         continue;
       }
 

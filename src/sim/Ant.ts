@@ -39,6 +39,13 @@ export class Ant {
   // Trait system - ant specialization profile
   public traits: AntTraits;
 
+  // Underground layer & digging state
+  public currentLayer: 'surface' | 'underground' = 'surface';
+  public timeSinceLayerTransition: number = 0;
+  public digTargetX: number = -1;
+  public digTargetY: number = -1;
+  public undergroundGoal: 'none' | 'exit' | 'queen' | 'dig' = 'none';
+
   // Individual speed & dynamic pace state (deterministic via rng)
   public baseSpeedFactor: number;
   public paceFactor: number = 1.0;

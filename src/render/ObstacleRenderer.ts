@@ -50,6 +50,10 @@ export class ObstacleRenderer {
     this.graphics.setDepth(depth);
   }
 
+  public setVisible(visible: boolean): void {
+    this.graphics.setVisible(visible);
+  }
+
   /**
    * Render all visible obstacles as faceted rocks with drop shadows, bevels, ridges, and cracks.
    */
