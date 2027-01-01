@@ -100,12 +100,21 @@ export class TouchHud {
     const cfg = SCENE_CONFIG.TOUCH_HUD;
     const diagCfg = SCENE_CONFIG.DIAGNOSTICS;
 
+    const textShadow: Phaser.Types.GameObjects.Text.TextShadow = {
+      offsetX: 1,
+      offsetY: 1,
+      color: '#000000',
+      blur: 3,
+      fill: true,
+    };
+
     // Text overlays rendered exclusively by the dedicated HUD camera
     this.titleText = scene.add
       .text(SCENE_CONFIG.TITLE.X, SCENE_CONFIG.TITLE.Y, SCENE_CONFIG.TITLE.TEXT, {
         fontSize: SCENE_CONFIG.TITLE.FONT_SIZE,
         color: this.theme.uiColors.title,
         fontStyle: 'bold',
+        shadow: textShadow,
         resolution: this.textResolution,
       })
       .setDepth(SCENE_CONFIG.UI_DEPTH);
@@ -114,6 +123,7 @@ export class TouchHud {
       .text(SCENE_CONFIG.INSTRUCTIONS.X, SCENE_CONFIG.INSTRUCTIONS.Y, SCENE_CONFIG.INSTRUCTIONS.TEXT, {
         fontSize: SCENE_CONFIG.INSTRUCTIONS.FONT_SIZE,
         color: this.theme.uiColors.text,
+        shadow: textShadow,
         resolution: this.textResolution,
       })
       .setDepth(SCENE_CONFIG.UI_DEPTH);
@@ -122,6 +132,7 @@ export class TouchHud {
       .text(SCENE_CONFIG.LEGEND.X, SCENE_CONFIG.LEGEND.Y, legendString, {
         fontSize: SCENE_CONFIG.LEGEND.FONT_SIZE,
         color: this.theme.uiColors.textDim,
+        shadow: textShadow,
         resolution: this.textResolution,
       })
       .setDepth(SCENE_CONFIG.UI_DEPTH);
@@ -130,6 +141,7 @@ export class TouchHud {
       .text(SCENE_CONFIG.LEGEND.X, SCENE_CONFIG.LEGEND.Y + 20, '', {
         fontSize: SCENE_CONFIG.LEGEND.FONT_SIZE,
         color: this.theme.uiColors.textDim,
+        shadow: textShadow,
         resolution: this.textResolution,
       })
       .setDepth(SCENE_CONFIG.UI_DEPTH);

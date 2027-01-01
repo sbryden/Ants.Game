@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PHEROMONE_BEHAVIOR_CONFIG, PHEROMONE_CONFIG } from '../../config/sim';
 import { AntState } from '../../sim/AntState';
 import {
+  calculateGradientDirection,
   createGradientSamplesBuffer,
   samplePheromoneGradient,
 } from '../../sim/behaviors/pheromoneBehaviors';
@@ -43,7 +44,7 @@ describe('PheromoneSystem', () => {
   });
 
   it('applies per-ant pheromoneSensitivity trait during FORAGING pheromone following', () => {
-    const worldLow = new World(240, 240, 77);
+    const worldLow = new World(240, 240, 42);
     const simLow = new SimulationSystem(worldLow);
     const colonyLow = worldLow.createColony(120, 120);
     const antLow = worldLow.spawnAnt(colonyLow);
@@ -51,7 +52,7 @@ describe('PheromoneSystem', () => {
     antLow.traits.pheromoneSensitivity = 0.5;
     antLow.traits.movementSpeed = 1.0;
 
-    const worldHigh = new World(240, 240, 77);
+    const worldHigh = new World(240, 240, 42);
     const simHigh = new SimulationSystem(worldHigh);
     const colonyHigh = worldHigh.createColony(120, 120);
     const antHigh = worldHigh.spawnAnt(colonyHigh);
@@ -86,5 +87,36 @@ describe('PheromoneSystem', () => {
     // On interval tick, diffusion spreads pheromone to adjacent cell
     system.update(1 / 60);
     expect(world.pheromoneGrid.sample(neighborX, 20, PheromoneType.FOOD)).toBeGreaterThan(0);
+  });
+
+  it('ignores food pheromone directly behind a moving ant while sensing its forward cone', () => {
+    const world = new World(400, 400, 42);
+    const colony = world.createColony(200, 200);
+    const ant = world.spawnAnt(colony);
+    const sampleDist = PHEROMONE_BEHAVIOR_CONFIG.SAMPLE_DISTANCE;
+
+    // Place strong food pheromone directly behind (+PI / West) an East-moving ant
+    world.pheromoneGrid.deposit(200 - sampleDist, 200, PheromoneType.FOOD, 5.0);
+    const behindSamples = samplePheromoneGradient(
+      ant,
+      world.pheromoneGrid,
+      PheromoneType.FOOD,
+      sampleDist
+    );
+    expect(
+      calculateGradientDirection(behindSamples, PHEROMONE_BEHAVIOR_CONFIG.GRADIENT_THRESHOLD, 0)
+    ).toBeNull();
+
+    // Place food pheromone in the forward cone (East, angle 0)
+    world.pheromoneGrid.deposit(200 + sampleDist, 200, PheromoneType.FOOD, 1.0);
+    const forwardSamples = samplePheromoneGradient(
+      ant,
+      world.pheromoneGrid,
+      PheromoneType.FOOD,
+      sampleDist
+    );
+    expect(
+      calculateGradientDirection(forwardSamples, PHEROMONE_BEHAVIOR_CONFIG.GRADIENT_THRESHOLD, 0)
+    ).toBe(0);
   });
 });

@@ -39,6 +39,10 @@ export class PheromoneSystem {
    * Returns true if a usable food gradient was found and applied.
    */
   public applyFoodPheromoneGuidance(ant: Ant, moveSpeed: number): boolean {
+    if (ant.pheromoneIgnoreTimer > 0) {
+      return false;
+    }
+
     const foodGradient = samplePheromoneGradient(
       ant,
       this.world.pheromoneGrid,
@@ -47,9 +51,13 @@ export class PheromoneSystem {
       this.scratchFoodGradient
     );
 
+    const speedSq = ant.vx * ant.vx + ant.vy * ant.vy;
+    const headingAngle = speedSq > 4 ? Math.atan2(ant.vy, ant.vx) : undefined;
+
     const gradientDirection = calculateGradientDirection(
       foodGradient,
-      PHEROMONE_BEHAVIOR_CONFIG.GRADIENT_THRESHOLD
+      PHEROMONE_BEHAVIOR_CONFIG.GRADIENT_THRESHOLD,
+      headingAngle
     );
 
     if (gradientDirection === null) {
@@ -84,28 +92,26 @@ export class PheromoneSystem {
         );
         break;
 
-      case AntState.FORAGING:
-        if (ant.carriedFood > 0) {
+      case AntState.FORAGING: {
+        // Only deposit food pheromone when non-depleted food is actually nearby (zero-alloc scan)
+        const rangeSq = PERCEPTION_CONFIG.PERCEPTION_RANGE * PERCEPTION_CONFIG.PERCEPTION_RANGE;
+        let hasLiveFoodNearby = false;
+        for (const food of this.world.foodSources) {
+          if (food.isDepleted()) continue;
+          const dx = food.x - ant.x;
+          const dy = food.y - ant.y;
+          if (dx * dx + dy * dy <= rangeSq) {
+            hasLiveFoodNearby = true;
+            break;
+          }
+        }
+        if (hasLiveFoodNearby) {
           this.world.pheromoneGrid.deposit(
             ant.x,
             ant.y,
             PheromoneType.FOOD,
-            PHEROMONE_CONFIG.DEPOSITION_RETURNING
+            PHEROMONE_CONFIG.DEPOSITION_FORAGING
           );
-        } else {
-          const nearbyFood = this.world.getFoodSourcesNear(
-            ant.x,
-            ant.y,
-            PERCEPTION_CONFIG.PERCEPTION_RANGE
-          );
-          if (nearbyFood.length > 0) {
-            this.world.pheromoneGrid.deposit(
-              ant.x,
-              ant.y,
-              PheromoneType.FOOD,
-              PHEROMONE_CONFIG.DEPOSITION_FORAGING
-            );
-          }
         }
 
         this.world.pheromoneGrid.deposit(
@@ -115,9 +121,11 @@ export class PheromoneSystem {
           PHEROMONE_CONFIG.DEPOSITION_WANDERING
         );
         break;
+      }
 
       case AntState.RETURNING:
-        if (ant.carriedFood > 0) {
+        // Never recruit new ants back to a just-depleted food source
+        if (ant.carriedFood > 0 && !ant.returningFromDepletedFood) {
           this.world.pheromoneGrid.deposit(
             ant.x,
             ant.y,

@@ -20,7 +20,7 @@ export const PHASER_CONFIG = {
   /**
    * Background color for the game canvas
    */
-  BACKGROUND_COLOR: '#2d4a2e',
+  BACKGROUND_COLOR: '#7a8357',
 } as const;
 
 /**
@@ -66,10 +66,39 @@ export const ANT_RENDER_CONFIG = {
  */
 export const RENDER_CONFIG = {
   /**
+   * Depth for textured ground tile layer
+   */
+  GROUND_DEPTH: 0,
+
+  /**
+   * Depth for world boundary border
+   */
+  BORDER_DEPTH: 1,
+
+  /**
+   * Depth for colony nest mound
+   */
+  COLONY_DEPTH: 3,
+
+  /**
    * Depth for pheromone overlay
-   * Rendered above obstacles but below ants
    */
   PHEROMONE_DEPTH: 5,
+
+  /**
+   * Depth for dynamic food source blobs
+   */
+  FOOD_DEPTH: 7,
+
+  /**
+   * Depth for faceted rock obstacles
+   */
+  OBSTACLE_DEPTH: 8,
+
+  /**
+   * Depth for ants and carried morsels
+   */
+  ANT_DEPTH: 10,
 
   /**
    * Depth for UI elements

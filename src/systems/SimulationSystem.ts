@@ -1,7 +1,9 @@
 import {
   COLONY_CONFIG,
+  ENERGY_CONFIG,
   FOOD_CONFIG,
   PERCEPTION_CONFIG,
+  PHEROMONE_BEHAVIOR_CONFIG,
   UNDERGROUND_CONFIG,
   WORLD_CONFIG,
 } from '../config/sim';
@@ -14,10 +16,18 @@ import {
   constrainToWorld,
   detectObstacles,
   isNearPoint,
+  MovementConfig,
   moveTowardsPoint,
   resolveObstacleCollisions,
   updatePosition,
 } from '../sim/behaviors/antBehaviors';
+import {
+  AntSpatialHash,
+  applyAntSeparationSteering,
+  getAntSeparationProfile,
+  resolveAntOverlap,
+  SeparationProfile,
+} from '../sim/behaviors/antSeparation';
 import {
   changeState,
   DEFAULT_TRANSITION_CONFIG,
@@ -25,14 +35,19 @@ import {
   StateTransitionConfig,
 } from '../sim/behaviors/BehaviorStateMachine';
 import {
-  detectFoodSources,
+  avoidFoodPerimeters,
+  findOpenFeedingSlotAngle,
   harvestFood,
-  isAtFoodSource,
   isCarryingFull,
+  resolveFoodCollisions,
+  steerOrbitCrowdedFood,
+  steerToFoodRimSlot,
 } from '../sim/behaviors/foodBehaviors';
 import { processLayerTransition } from '../sim/behaviors/layerTransitions';
-import { createEntrance } from '../sim/Entrance';
 import { Colony } from '../sim/Colony';
+import { createEntrance } from '../sim/Entrance';
+import { FoodSource } from '../sim/FoodSource';
+import { PheromoneType } from '../sim/PheromoneType';
 import { UndergroundWorld } from '../sim/UndergroundWorld';
 import { World } from '../sim/World';
 import { ColonyExpansionNeeds } from './DiggingSystem';
@@ -40,6 +55,8 @@ import { MetabolismSystem } from './MetabolismSystem';
 import { PheromoneSystem } from './PheromoneSystem';
 import { TraitEvolutionSystem } from './TraitEvolutionSystem';
 import { UndergroundSystem } from './UndergroundSystem';
+
+const EMPTY_ANTS: readonly Ant[] = [];
 
 /**
  * SimulationSystem orchestrates the deterministic dual-layer simulation loop
@@ -54,6 +71,15 @@ export class SimulationSystem {
   private traitEvolutionSystem: TraitEvolutionSystem;
   private undergroundSystem: UndergroundSystem;
   private deadAntsScratch: Ant[] = [];
+  private surfaceAntsScratch: Ant[] = [];
+  private feedersByFoodId: Map<string, Ant[]> = new Map();
+  private foodByIdScratch: Map<string, FoodSource> = new Map();
+  private antSpatialHash: AntSpatialHash = new AntSpatialHash();
+  private separationProfileScratch: SeparationProfile = {
+    softRadius: 0,
+    hardRadius: 0,
+    steerStrength: 0,
+  };
 
   constructor(world: World) {
     this.world = world;
@@ -85,13 +111,22 @@ export class SimulationSystem {
     const ants = this.world.getAllAnts();
     this.deadAntsScratch.length = 0;
 
+    this.surfaceAntsScratch.length = 0;
     let undergroundAntCount = 0;
     for (let i = 0; i < ants.length; i++) {
-      if (ants[i]?.currentLayer === 'underground') {
+      const ant = ants[i];
+      if (!ant) continue;
+      if (ant.currentLayer === 'underground') {
         undergroundAntCount++;
+      } else {
+        this.surfaceAntsScratch.push(ant);
       }
     }
     const undergroundRatio = ants.length > 0 ? undergroundAntCount / ants.length : 0;
+
+    // Keep surface spatial hash and food slot index isolated from underground coordinates
+    this.rebuildFoodSlotIndex(this.surfaceAntsScratch);
+    this.antSpatialHash.rebuild(this.surfaceAntsScratch);
 
     for (const ant of ants) {
       const isDead = this.updateAntBehavior(ant, deltaTime, undergroundRatio);
@@ -165,7 +200,8 @@ export class SimulationSystem {
             homeColony.x,
             homeColony.y,
             FOOD_CONFIG.NEAR_COLONY_MIN_RADIUS,
-            FOOD_CONFIG.NEAR_COLONY_RESPAWN_MAX_RADIUS
+            FOOD_CONFIG.NEAR_COLONY_RESPAWN_MAX_RADIUS,
+            FOOD_CONFIG.MIN_FOOD_SPACING
           );
         } else {
           this.world.spawnFoodSource();
@@ -214,15 +250,39 @@ export class SimulationSystem {
   }
 
   /**
-   * Surface-layer FSM, foraging, pheromone following, obstacle avoidance, and deposition.
+   * Surface-layer FSM, staggered emergence, food slots, separation, obstacles, and pheromones.
    */
   private updateSurfaceAntBehavior(ant: Ant, colony: Colony, deltaTime: number): boolean {
-    const newState = evaluateStateTransition(ant, deltaTime, this.transitionConfig, this.world.rng);
-    if (newState !== ant.state) {
-      changeState(ant, newState);
-    }
-
+    this.metabolismSystem.updateAntPace(ant, deltaTime, this.world.rng);
     const movementConfig = this.metabolismSystem.getMovementConfigForAnt(ant);
+
+    const prevState = ant.state;
+    if (ant.state === AntState.IDLE && ant.emergenceDelay > 0) {
+      ant.emergenceDelay = Math.max(0, ant.emergenceDelay - deltaTime);
+      if (ant.emergenceDelay === 0) {
+        changeState(ant, AntState.WANDERING);
+        applyRandomWander(ant, movementConfig, this.world.rng);
+        ant.timeSinceDirectionChange = 0;
+      }
+    } else {
+      const newState = evaluateStateTransition(
+        ant,
+        deltaTime,
+        this.transitionConfig,
+        this.world.rng
+      );
+      if (newState !== ant.state) {
+        if (ant.state === AntState.FORAGING && newState !== AntState.FORAGING) {
+          this.releaseFoodSlot(ant);
+          ant.crowdWaitTime = 0;
+        }
+        changeState(ant, newState);
+        if (prevState === AntState.IDLE && newState === AntState.WANDERING) {
+          applyRandomWander(ant, movementConfig, this.world.rng);
+          ant.timeSinceDirectionChange = 0;
+        }
+      }
+    }
 
     switch (ant.state) {
       case AntState.IDLE:
@@ -232,31 +292,192 @@ export class SimulationSystem {
         break;
 
       case AntState.WANDERING: {
-        const guided = this.pheromoneSystem.applyFoodPheromoneGuidance(ant, movementConfig.speed);
-        if (!guided && ant.timeSinceDirectionChange >= movementConfig.changeDirectionInterval) {
-          applyRandomWander(ant, movementConfig, this.world.rng);
-          ant.timeSinceDirectionChange = 0;
+        // Direct food sighting lets scouting ants immediately exploit newly spawned/open piles (zero-alloc scan)
+        const scoutRangeSq =
+          PERCEPTION_CONFIG.PERCEPTION_RANGE * 0.65 * (PERCEPTION_CONFIG.PERCEPTION_RANGE * 0.65);
+        let hasVisibleFood = false;
+        let spottedOpenFood = false;
+        for (const food of this.world.foodSources) {
+          if (food.isDepleted()) continue;
+          const dx = food.x - ant.x;
+          const dy = food.y - ant.y;
+          if (dx * dx + dy * dy > scoutRangeSq) continue;
+          hasVisibleFood = true;
+          if (ant.energy >= ENERGY_CONFIG.THRESHOLDS.HUNGER) {
+            const feeders = this.feedersByFoodId.get(food.id) ?? EMPTY_ANTS;
+            if (findOpenFeedingSlotAngle(ant, food, feeders) !== null) {
+              spottedOpenFood = true;
+              break;
+            }
+          }
+        }
+
+        if (spottedOpenFood) {
+          ant.pheromoneIgnoreTimer = 0;
+          ant.emptyTrailTime = 0;
+          ant.trailAnchorX = ant.x;
+          ant.trailAnchorY = ant.y;
+          changeState(ant, AntState.FORAGING);
+          break;
+        }
+
+        const dispersed = this.handleEmptyTrailDisillusionment(
+          ant,
+          deltaTime,
+          movementConfig,
+          hasVisibleFood
+        );
+        if (!dispersed) {
+          const guided =
+            ant.pheromoneIgnoreTimer <= 0 &&
+            this.pheromoneSystem.applyFoodPheromoneGuidance(ant, movementConfig.speed);
+          if (!guided) {
+            if (ant.timeSinceDirectionChange >= movementConfig.changeDirectionInterval) {
+              applyRandomWander(ant, movementConfig, this.world.rng);
+              ant.timeSinceDirectionChange = 0;
+            } else {
+              const targetSpeed = Math.hypot(ant.targetVx, ant.targetVy);
+              if (targetSpeed > 0.001) {
+                const scale = movementConfig.speed / targetSpeed;
+                ant.targetVx *= scale;
+                ant.targetVy *= scale;
+              }
+            }
+          }
         }
         break;
       }
 
       case AntState.FORAGING: {
-        const foodSources = detectFoodSources(ant, this.world, PERCEPTION_CONFIG.PERCEPTION_RANGE);
-        const food = foodSources[0];
+        const rangeSq = PERCEPTION_CONFIG.PERCEPTION_RANGE * PERCEPTION_CONFIG.PERCEPTION_RANGE;
+        const claimedFood = ant.feedingFoodId ? this.foodByIdScratch.get(ant.feedingFoodId) : undefined;
 
-        if (food) {
-          if (isAtFoodSource(ant, food)) {
-            harvestFood(ant, food, FOOD_CONFIG.HARVEST_RATE * deltaTime);
+        if (claimedFood && !claimedFood.isDepleted()) {
+          ant.crowdWaitTime = 0;
+          ant.emptyTrailTime = 0;
+          ant.pheromoneIgnoreTimer = 0;
+          ant.trailAnchorX = ant.x;
+          ant.trailAnchorY = ant.y;
+          const atRim = steerToFoodRimSlot(
+            ant,
+            claimedFood,
+            ant.feedingSlotAngle,
+            movementConfig
+          );
+          if (atRim) {
+            harvestFood(ant, claimedFood, FOOD_CONFIG.HARVEST_RATE * deltaTime);
 
-            if (isCarryingFull(ant) || food.isDepleted()) {
+            if (isCarryingFull(ant) || claimedFood.isDepleted()) {
+              ant.returningFromDepletedFood = claimedFood.isDepleted();
+              this.releaseFoodSlot(ant);
               changeState(ant, AntState.RETURNING);
             }
-          } else {
-            moveTowardsPoint(ant, food.x, food.y, movementConfig);
+            this.evictExcessFeeders(claimedFood);
           }
-        } else if (!this.pheromoneSystem.applyFoodPheromoneGuidance(ant, movementConfig.speed)) {
-          changeState(ant, AntState.WANDERING);
-          ant.timeSinceDirectionChange = 0;
+        } else {
+          if (ant.feedingFoodId !== null) {
+            this.releaseFoodSlot(ant);
+            if (ant.carriedFood > 0) {
+              ant.returningFromDepletedFood = true;
+              changeState(ant, AntState.RETURNING);
+              break;
+            }
+          }
+
+          let activeFoodCount = 0;
+          let closestFood: FoodSource | null = null;
+          let closestDistSq = Infinity;
+          let claimedCandidate: FoodSource | null = null;
+          let claimedAngle: number | null = null;
+          let bestOpenDistSq = Infinity;
+
+          // Single zero-allocation scan: track nearest visible food and nearest food with an open slot
+          for (const food of this.world.foodSources) {
+            if (food.isDepleted()) continue;
+            const dx = food.x - ant.x;
+            const dy = food.y - ant.y;
+            const distSq = dx * dx + dy * dy;
+            if (distSq > rangeSq) continue;
+
+            activeFoodCount++;
+            if (distSq < closestDistSq) {
+              closestDistSq = distSq;
+              closestFood = food;
+            }
+            if (distSq < bestOpenDistSq) {
+              const feeders = this.feedersByFoodId.get(food.id) ?? EMPTY_ANTS;
+              const openAngle = findOpenFeedingSlotAngle(ant, food, feeders);
+              if (openAngle !== null) {
+                bestOpenDistSq = distSq;
+                claimedCandidate = food;
+                claimedAngle = openAngle;
+              }
+            }
+          }
+
+          if (activeFoodCount > 0) {
+            ant.emptyTrailTime = 0;
+            ant.pheromoneIgnoreTimer = 0;
+            ant.trailAnchorX = ant.x;
+            ant.trailAnchorY = ant.y;
+
+            if (claimedCandidate && claimedAngle !== null) {
+              ant.feedingFoodId = claimedCandidate.id;
+              ant.feedingSlotAngle = claimedAngle;
+              ant.crowdWaitTime = 0;
+              this.registerFoodSlot(claimedCandidate.id, ant);
+
+              const atRim = steerToFoodRimSlot(
+                ant,
+                claimedCandidate,
+                claimedAngle,
+                movementConfig
+              );
+              if (atRim) {
+                harvestFood(ant, claimedCandidate, FOOD_CONFIG.HARVEST_RATE * deltaTime);
+                if (isCarryingFull(ant) || claimedCandidate.isDepleted()) {
+                  ant.returningFromDepletedFood = claimedCandidate.isDepleted();
+                  this.releaseFoodSlot(ant);
+                  changeState(ant, AntState.RETURNING);
+                }
+                this.evictExcessFeeders(claimedCandidate);
+              }
+            } else if (closestFood) {
+              // All visible food piles are full: orbit waiting for a spot, then wander off
+              ant.crowdWaitTime += deltaTime;
+              if (ant.crowdWaitTime >= ant.crowdPatience) {
+                ant.crowdWaitTime = 0;
+                ant.crowdPatience =
+                  FOOD_CONFIG.CROWD_PATIENCE_MIN +
+                  this.world.rng() *
+                    (FOOD_CONFIG.CROWD_PATIENCE_MAX - FOOD_CONFIG.CROWD_PATIENCE_MIN);
+                const awayAngle =
+                  Math.atan2(ant.y - closestFood.y, ant.x - closestFood.x) +
+                  (this.world.rng() - 0.5) * 1.4;
+                changeState(ant, AntState.WANDERING);
+                ant.targetVx = Math.cos(awayAngle) * movementConfig.speed;
+                ant.targetVy = Math.sin(awayAngle) * movementConfig.speed;
+                ant.timeSinceDirectionChange = 0;
+              } else {
+                steerOrbitCrowdedFood(ant, closestFood, movementConfig);
+              }
+            }
+          } else if (ant.carriedFood > 0) {
+            // Food disappeared while carrying a partial load: return home without recruiting
+            ant.returningFromDepletedFood = true;
+            changeState(ant, AntState.RETURNING);
+          } else {
+            const dispersed = this.handleEmptyTrailDisillusionment(
+              ant,
+              deltaTime,
+              movementConfig,
+              false
+            );
+            if (!dispersed && !this.pheromoneSystem.applyFoodPheromoneGuidance(ant, movementConfig.speed)) {
+              changeState(ant, AntState.WANDERING);
+              ant.timeSinceDirectionChange = 0;
+            }
+          }
         }
         break;
       }
@@ -267,6 +488,7 @@ export class SimulationSystem {
             colony.addFood(ant.carriedFood);
             ant.carriedFood = 0;
           }
+          ant.returningFromDepletedFood = false;
           changeState(ant, AntState.IDLE);
           this.metabolismSystem.handleEating(ant, colony, deltaTime);
         } else {
@@ -275,7 +497,24 @@ export class SimulationSystem {
         break;
     }
 
-    applyInertia(ant, movementConfig, deltaTime);
+    const sepProfile = getAntSeparationProfile(
+      ant,
+      this.world,
+      colony,
+      this.separationProfileScratch
+    );
+    const isStationedAtFood =
+      ant.state === AntState.FORAGING &&
+      ant.feedingFoodId !== null &&
+      ant.targetVx === 0 &&
+      ant.targetVy === 0;
+    applyAntSeparationSteering(
+      ant,
+      this.antSpatialHash,
+      sepProfile,
+      movementConfig.speed,
+      isStationedAtFood
+    );
 
     const nearestObstacle = detectObstacles(
       ant,
@@ -286,13 +525,175 @@ export class SimulationSystem {
       avoidObstacle(ant, nearestObstacle, movementConfig);
     }
 
+    avoidFoodPerimeters(ant, this.world, movementConfig);
+
+    applyInertia(ant, movementConfig, deltaTime);
+
     updatePosition(ant, deltaTime);
+    resolveAntOverlap(ant, this.antSpatialHash, sepProfile);
     resolveObstacleCollisions(ant, this.world);
+    resolveFoodCollisions(ant, this.world);
     constrainToWorld(ant, this.world);
 
     this.pheromoneSystem.depositForAnt(ant);
 
     return ant.energy <= 0;
+  }
+
+  private handleEmptyTrailDisillusionment(
+    ant: Ant,
+    deltaTime: number,
+    movementConfig: MovementConfig,
+    hasVisibleFood: boolean
+  ): boolean {
+    if (ant.pheromoneIgnoreTimer > 0) {
+      ant.pheromoneIgnoreTimer = Math.max(0, ant.pheromoneIgnoreTimer - deltaTime);
+    }
+
+    if (hasVisibleFood || ant.state === AntState.IDLE || ant.state === AntState.RETURNING) {
+      ant.emptyTrailTime = 0;
+      ant.trailAnchorX = ant.x;
+      ant.trailAnchorY = ant.y;
+      if (hasVisibleFood) {
+        ant.pheromoneIgnoreTimer = 0;
+      }
+      return false;
+    }
+
+    const localFoodPhero = this.world.pheromoneGrid.sample(ant.x, ant.y, PheromoneType.FOOD);
+    const distFromAnchor = Math.hypot(ant.x - ant.trailAnchorX, ant.y - ant.trailAnchorY);
+    const progressR = PHEROMONE_BEHAVIOR_CONFIG.TRAIL_PROGRESS_RADIUS;
+
+    if (
+      ant.pheromoneIgnoreTimer > 0 ||
+      localFoodPhero < PHEROMONE_BEHAVIOR_CONFIG.STALE_TRAIL_THRESHOLD
+    ) {
+      ant.emptyTrailTime = Math.max(0, ant.emptyTrailTime - deltaTime);
+      if (distFromAnchor > progressR) {
+        ant.trailAnchorX = ant.x;
+        ant.trailAnchorY = ant.y;
+      }
+      return false;
+    }
+
+    // Ant making forward progress along a long active trail should not give up mid-trail
+    if (distFromAnchor > progressR) {
+      ant.trailAnchorX = ant.x;
+      ant.trailAnchorY = ant.y;
+      ant.emptyTrailTime = Math.max(0, ant.emptyTrailTime - deltaTime * 2);
+      return false;
+    }
+
+    ant.emptyTrailTime += deltaTime;
+    if (ant.emptyTrailTime < ant.emptyTrailPatience) {
+      return false;
+    }
+
+    // Stale food scent with no food found: disperse outward and ignore stale pheromone briefly
+    ant.emptyTrailTime = 0;
+    ant.emptyTrailPatience =
+      PHEROMONE_BEHAVIOR_CONFIG.EMPTY_TRAIL_PATIENCE_MIN +
+      this.world.rng() *
+        (PHEROMONE_BEHAVIOR_CONFIG.EMPTY_TRAIL_PATIENCE_MAX -
+          PHEROMONE_BEHAVIOR_CONFIG.EMPTY_TRAIL_PATIENCE_MIN);
+    ant.pheromoneIgnoreTimer =
+      PHEROMONE_BEHAVIOR_CONFIG.PHEROMONE_IGNORE_MIN +
+      this.world.rng() *
+        (PHEROMONE_BEHAVIOR_CONFIG.PHEROMONE_IGNORE_MAX -
+          PHEROMONE_BEHAVIOR_CONFIG.PHEROMONE_IGNORE_MIN);
+    ant.trailAnchorX = ant.x;
+    ant.trailAnchorY = ant.y;
+    this.releaseFoodSlot(ant);
+
+    changeState(ant, AntState.WANDERING);
+    const scoutAngle = this.world.rng() * Math.PI * 2;
+    ant.targetVx = Math.cos(scoutAngle) * movementConfig.speed;
+    ant.targetVy = Math.sin(scoutAngle) * movementConfig.speed;
+    ant.timeSinceDirectionChange = 0;
+    return true;
+  }
+
+  private rebuildFoodSlotIndex(ants: readonly Ant[]): void {
+    this.foodByIdScratch.clear();
+    for (const food of this.world.foodSources) {
+      if (!food.isDepleted()) {
+        this.foodByIdScratch.set(food.id, food);
+      }
+    }
+
+    for (const list of this.feedersByFoodId.values()) {
+      list.length = 0;
+    }
+
+    for (const ant of ants) {
+      if (ant.feedingFoodId === null) continue;
+      if (ant.state !== AntState.FORAGING) {
+        ant.feedingFoodId = null;
+        continue;
+      }
+      const food = this.foodByIdScratch.get(ant.feedingFoodId);
+      if (!food) {
+        ant.feedingFoodId = null;
+        continue;
+      }
+      const maxHoldDist = Math.max(
+        food.getFeedingRingRadius() + FOOD_CONFIG.SLOT_HOLD_MARGIN,
+        PERCEPTION_CONFIG.PERCEPTION_RANGE + food.radius
+      );
+      const dx = ant.x - food.x;
+      const dy = ant.y - food.y;
+      if (dx * dx + dy * dy > maxHoldDist * maxHoldDist) {
+        ant.feedingFoodId = null;
+        continue;
+      }
+      this.registerFoodSlot(food.id, ant);
+    }
+
+    // Evict excess feeders when a food pile shrinks
+    for (const [foodId, list] of this.feedersByFoodId) {
+      const food = this.foodByIdScratch.get(foodId);
+      if (!food) {
+        for (const ant of list) {
+          ant.feedingFoodId = null;
+        }
+        this.feedersByFoodId.delete(foodId);
+        continue;
+      }
+      this.evictExcessFeeders(food);
+    }
+  }
+
+  private evictExcessFeeders(food: FoodSource): void {
+    const list = this.feedersByFoodId.get(food.id);
+    if (!list) return;
+    const maxSlots = food.getMaxFeedingSlots();
+    while (list.length > maxSlots) {
+      const evicted = list.pop();
+      if (evicted) {
+        evicted.feedingFoodId = null;
+      }
+    }
+  }
+
+  private registerFoodSlot(foodId: string, ant: Ant): void {
+    let list = this.feedersByFoodId.get(foodId);
+    if (!list) {
+      list = [];
+      this.feedersByFoodId.set(foodId, list);
+    }
+    list.push(ant);
+  }
+
+  private releaseFoodSlot(ant: Ant): void {
+    const foodId = ant.feedingFoodId;
+    if (foodId === null) return;
+    ant.feedingFoodId = null;
+    const list = this.feedersByFoodId.get(foodId);
+    if (!list) return;
+    const idx = list.indexOf(ant);
+    if (idx !== -1) {
+      list.splice(idx, 1);
+    }
   }
 
   /**
@@ -338,6 +739,14 @@ export class SimulationSystem {
       UNDERGROUND_CONFIG.INITIAL_UNDERGROUND_ANTS,
       Math.floor(count * UNDERGROUND_CONFIG.INITIAL_UNDERGROUND_MAX_RATIO)
     );
+    const surfaceCount = Math.max(0, count - initialUndergroundCount);
+    const burstCount = Math.max(
+      1,
+      Math.round(surfaceCount * COLONY_CONFIG.EMERGENCE_INITIAL_BURST_FRACTION)
+    );
+    const remaining = Math.max(1, surfaceCount - burstCount);
+    const burstWindow = COLONY_CONFIG.EMERGENCE_INITIAL_BURST_WINDOW;
+    const totalDuration = COLONY_CONFIG.EMERGENCE_STAGGER_DURATION;
 
     for (let i = 0; i < count; i++) {
       const ant = this.world.spawnAnt(colony);
@@ -346,9 +755,17 @@ export class SimulationSystem {
         ant.x = queen.x + (this.world.rng() - 0.5) * tileSize * 2;
         ant.y = queen.y + (this.world.rng() - 0.5) * tileSize;
         ant.state = AntState.IDLE;
+        ant.emergenceDelay = 0;
         ant.timeSinceLayerTransition = UNDERGROUND_CONFIG.TRANSITION_COOLDOWN;
       } else {
+        const sIdx = i - initialUndergroundCount;
         applyRandomWander(ant, baseMovement, this.world.rng);
+        if (sIdx < burstCount) {
+          ant.emergenceDelay = this.world.rng() * burstWindow;
+        } else {
+          const frac = (sIdx - burstCount + this.world.rng()) / remaining;
+          ant.emergenceDelay = burstWindow + frac * (totalDuration - burstWindow);
+        }
       }
     }
 
@@ -356,12 +773,25 @@ export class SimulationSystem {
       this.world.width > WORLD_CONFIG.EXPANDED_WORLD_THRESHOLD_WIDTH ||
       this.world.height > WORLD_CONFIG.EXPANDED_WORLD_THRESHOLD_HEIGHT
     ) {
+      // Spawn starter food sources spaced out around the colony so ants explore outward
       for (let i = 0; i < FOOD_CONFIG.EXPANDED_STARTER_NEAR_COUNT; i++) {
         this.world.spawnFoodSourceNear(
           colony.x,
           colony.y,
           FOOD_CONFIG.NEAR_COLONY_MIN_RADIUS,
-          FOOD_CONFIG.NEAR_COLONY_MAX_RADIUS
+          FOOD_CONFIG.NEAR_COLONY_MAX_RADIUS,
+          FOOD_CONFIG.MIN_FOOD_SPACING
+        );
+      }
+
+      // Mid-range exploration ring for wider-ranging scouts
+      for (let i = 0; i < FOOD_CONFIG.EXPANDED_STARTER_MID_COUNT; i++) {
+        this.world.spawnFoodSourceNear(
+          colony.x,
+          colony.y,
+          FOOD_CONFIG.MID_COLONY_MIN_RADIUS,
+          FOOD_CONFIG.MID_COLONY_MAX_RADIUS,
+          FOOD_CONFIG.MIN_FOOD_SPACING
         );
       }
 

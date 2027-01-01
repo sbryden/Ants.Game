@@ -118,6 +118,9 @@ export function transitionToUnderground(ant: Ant, entrance: Entrance, colony: Co
   ant.digTargetY = -1;
   ant.undergroundGoal = 'none';
   ant.timeSinceLayerTransition = 0;
+  ant.feedingFoodId = null;
+  ant.returningFromDepletedFood = false;
+  ant.emptyTrailTime = 0;
 }
 
 /**
@@ -135,6 +138,7 @@ export function transitionToSurface(ant: Ant, entrance: Entrance): void {
   ant.digTargetY = -1;
   ant.undergroundGoal = 'none';
   ant.timeSinceLayerTransition = 0;
+  ant.emergenceDelay = 0;
 }
 
 /**
@@ -148,6 +152,9 @@ export function processLayerTransition(
   undergroundRatio: number,
   rng: RandomFn = fallbackRandom
 ): boolean {
+  if (ant.currentLayer === 'surface' && ant.emergenceDelay > 0) {
+    return false;
+  }
   if (ant.timeSinceLayerTransition < UNDERGROUND_CONFIG.TRANSITION_COOLDOWN) {
     return false;
   }

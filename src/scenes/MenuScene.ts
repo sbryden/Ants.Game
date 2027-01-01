@@ -3,6 +3,7 @@ import { World } from '../sim/World';
 import { SimulationSystem } from '../systems/SimulationSystem';
 import { AntRenderer } from '../render/AntRenderer';
 import { ColonyRenderer } from '../render/ColonyRenderer';
+import { GroundRenderer } from '../render/GroundRenderer';
 import { GameConfig, ThemeId } from '../types/GameConfig';
 import { MENU_CONFIG, THEME_CONFIG } from '../config';
 
@@ -19,6 +20,7 @@ export class MenuScene extends Phaser.Scene {
   // Background simulation
   private world!: World;
   private simulationSystem!: SimulationSystem;
+  private groundRenderer!: GroundRenderer;
   private antRenderer!: AntRenderer;
   private colonyRenderer!: ColonyRenderer;
 
@@ -142,12 +144,14 @@ export class MenuScene extends Phaser.Scene {
 
     // Initialize renderers
     const theme = THEME_CONFIG[this.selectedTheme];
+    this.groundRenderer = new GroundRenderer(this, theme);
     this.antRenderer = new AntRenderer(this, theme);
     this.colonyRenderer = new ColonyRenderer(this, theme);
 
     // Set depth for background elements
-    this.antRenderer.setDepth(MENU_CONFIG.DEPTHS.BACKGROUND);
-    this.colonyRenderer.setDepth(MENU_CONFIG.DEPTHS.BACKGROUND);
+    this.groundRenderer.setDepth(MENU_CONFIG.DEPTHS.BACKGROUND);
+    this.colonyRenderer.setDepth(MENU_CONFIG.DEPTHS.BACKGROUND + 1);
+    this.antRenderer.setDepth(MENU_CONFIG.DEPTHS.BACKGROUND + 2);
   }
 
   /**
@@ -157,12 +161,21 @@ export class MenuScene extends Phaser.Scene {
     const centerX = this.scale.width / 2;
     const theme = THEME_CONFIG[this.selectedTheme];
 
+    const textShadow: Phaser.Types.GameObjects.Text.TextShadow = {
+      offsetX: 1,
+      offsetY: 2,
+      color: '#000000',
+      blur: 4,
+      fill: true,
+    };
+
     // Title
     this.titleText = this.add
       .text(centerX, MENU_CONFIG.TITLE.Y_POSITION, MENU_CONFIG.TITLE.TEXT, {
         fontSize: MENU_CONFIG.TITLE.FONT_SIZE,
         color: theme.uiColors.title,
         fontStyle: 'bold',
+        shadow: textShadow,
         resolution: this.textResolution,
       })
       .setOrigin(0.5)
@@ -174,6 +187,7 @@ export class MenuScene extends Phaser.Scene {
         fontSize: MENU_CONFIG.TAGLINE.FONT_SIZE,
         color: theme.uiColors.text,
         fontStyle: 'italic',
+        shadow: textShadow,
         resolution: this.textResolution,
       })
       .setOrigin(0.5)
@@ -188,6 +202,7 @@ export class MenuScene extends Phaser.Scene {
         fontSize: MENU_CONFIG.CONFIG_BUTTON.FONT_SIZE,
         color: theme.uiColors.text,
         padding: { x: 24, y: 14 },
+        shadow: textShadow,
         resolution: this.textResolution,
       })
       .setOrigin(0.5)
@@ -681,14 +696,16 @@ export class MenuScene extends Phaser.Scene {
     this.scene.start('MainScene', config);
   }
 
-  update(_time: number, delta: number): void {
+  update(time: number, delta: number): void {
     // Update background simulation
     const deltaTime = Math.min(delta / 1000, 0.1);
+    const timeSec = time / 1000;
     this.simulationSystem.update(deltaTime);
 
-    // Render background ants and colony
+    // Render background ground, colony, and ants
+    this.groundRenderer.render(this.scale.width, this.scale.height);
     this.colonyRenderer.render(this.world.getColonies());
-    this.antRenderer.render(this.world.getAllAnts());
+    this.antRenderer.render(this.world.getAllAnts(), false, timeSec);
   }
 
   shutdown(): void {
@@ -697,6 +714,9 @@ export class MenuScene extends Phaser.Scene {
     this.events.off(Phaser.Scenes.Events.DESTROY, this.shutdown, this);
 
     // Clean up resources idempotently (SHUTDOWN and DESTROY may both fire)
+    if (this.groundRenderer) {
+      this.groundRenderer.destroy();
+    }
     if (this.antRenderer) {
       this.antRenderer.destroy();
     }
